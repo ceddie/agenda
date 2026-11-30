@@ -1,0 +1,76 @@
+{
+  "port": 8787,
+  "daysAhead": 21,
+  "bonnDeFulltext": [
+    "Vortrag",
+    "Lesung",
+    "Diskussion",
+    "Philosophie",
+    "Demokratie",
+    "Digital",
+    "Gesellschaft",
+    "Podium",
+    "Spieleabend",
+    "Brettspiel",
+    "Spieletreff"
+  ],
+  "telegramChannels": [
+    {
+      "name": "flying_high",
+      "label": "Flying High – Demokanal & Subkultur Bonn",
+      "left": true
+    },
+    {
+      "name": "alte_VHS_Bonn",
+      "label": "Alte VHS Bonn",
+      "left": true,
+      "defaultLocation": "Alte VHS, Engeltalstraße 4, Bonn"
+    },
+    {
+      "name": "bonngegenrechts",
+      "label": "Bonner Bündnis gegen Rechts",
+      "left": true
+    },
+    {
+      "name": "linkeszentrumbonn",
+      "label": "Linkes Zentrum Bonn",
+      "left": true,
+      "defaultLocation": "Linkes Zentrum, Vorgebirgsstraße 37, Bonn"
+    },
+    {
+      "name": "bonnjetzt",
+      "label": "Bonn.jetzt (Veranstaltungen)"
+    }
+  ],
+  "recurring": [
+    {
+      "title": "Offener Burgabend – Datenburg (Hackspace / Chaostreff Bonn)",
+      "rule": "weekly",
+      "weekday": 2,
+      "time": "18:00",
+      "location": "Datenburg, Bornheimer Straße 25, Bonn-Altstadt",
+      "url": "https://datenburg.org",
+      "source": "Datenburg",
+      "tags": [
+        "Technik & Gesellschaft",
+        "Offenes Treffen"
+      ],
+      "note": "Regelmäßiger Termin laut datenburg.org – Öffnungsstatus vorher auf der Website prüfen."
+    },
+    {
+      "title": "Digital Independence Day – Datenburg & Brotfabrik",
+      "rule": "monthly-nth",
+      "nth": 1,
+      "weekday": 0,
+      "time": "14:00",
+      "location": "Brotfabrik, Kreuzstraße 16, Bonn-Beuel",
+      "url": "https://datenburg.org",
+      "source": "Datenburg",
+      "tags": [
+        "Technik & Gesellschaft",
+        "Workshop"
+      ],
+      "note": "Jeden ersten Sonntag im Monat (laut datenburg.org)."
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+name: Termine sammeln und veröffentlichen
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'   # alle 6 Stunden (UTC)
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Sammel-Stand vom letzten Lauf (Erstsichtung für „Neu“, bonn.de-Cache) – kein Commit nötig
+      - uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: daten-${{ github.run_id }}
+          restore-keys: daten-
+      - name: Termine sammeln
+        run: node server.js --refresh-only
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: data
+          key: daten-${{ github.run_id }}
+      - name: Seite bauen
+        run: sh build-site.sh
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
