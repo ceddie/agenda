@@ -54,31 +54,9 @@ zeitgesteuerte Workflows nach 60 Tagen ohne Repo-Aktivität ab.
 
 Beispiel: [`staedte/bonn.yml`](staedte/bonn.yml). Alle Felder: [`schema/stadt.schema.json`](schema/stadt.schema.json).
 
-| Typ | Wofür |
-|---|---|
-| `ical` | Kalender-Dateien (.ics) samt Serienterminen und Zeitzonen |
-| `rss` | Feeds mit Termindatum (`ev:startdate`, `xcal:dtstart`) |
-| `jsonld` | Webseiten mit eingebetteten schema.org-Terminen |
-| `wordpress-tribe` | WordPress mit „The Events Calendar“ |
-| `gancio` | Gancio-Kalender |
-| `plone` | Plone-Veranstaltungslisten |
-| `telegram` | öffentliche Telegram-Kanäle |
-| `wiederkehrend` | feste regelmäßige Termine |
-| `spezial` | Sonderfall mit eigenem Code |
+Quellen-Typen, Sonderfälle und Testen: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Sonderfälle
-
-Passt kein allgemeiner Typ, bekommt die Stadt ein eigenes Modul – ohne Änderung am übrigen Code:
-
-1. `sammler/spezial/_vorlage.js` nach `sammler/spezial/<kennung>/<name>.js` kopieren und anpassen.
-2. In der Stadt-Datei `typ: spezial`, `modul: <kennung>/<name>` und bei Bedarf `optionen` eintragen.
-3. `STADT=<kennung> node server.js --test-source "<Name>"` und `npm test` ausführen.
-
-- Ein Modul beschreibt seine Einstellungen selbst (`optionen`, `pflicht`); die Prüfung wertet das aus.
-- Es kann allgemeine Adapter mitbenutzen (`adapter('ical')`) und sich zwischen Läufen etwas merken (`speicher`).
-- Eine Stadt darf nur eigene und gemeinsame Module verwenden.
-- Ein fehlerhaftes Modul legt nur seine eigene Quelle lahm. Ungültige Links und Zeiten werden verworfen.
-- Module sind Code und laufen beim Sammeln mit: vor dem Übernehmen immer durchlesen.
+Spezial-Module sind Code und laufen beim Sammeln mit: vor dem Übernehmen eines PRs immer durchlesen.
 
 ## Veröffentlichte Daten (`events.json`)
 
@@ -102,5 +80,5 @@ Nur Termine mit höchstens 300 Zeichen Auszug. Volltexte und Telegram-Beiträge 
 
 1. ✓ Format, Schema, allgemeine Adapter, Sonderfälle je Stadt, Bonn umgestellt
 2. Oberfläche, Browser-Speicher, Service Worker und Build für mehrere Städte
-3. PR-Prüfung ohne Schreibrechte, Anleitung für Beiträge, Branchschutz
+3. PR-Prüfung ohne Schreibrechte, Branchschutz (Anleitung für Beiträge: ✓)
 4. Probe mit einer zweiten Stadt (Köln)

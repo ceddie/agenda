@@ -29,9 +29,13 @@ Eine Webseite darf fremde Seiten nicht direkt abrufen (CORS). Deshalb sammelt ei
 (`node server.js --refresh-only`), baut die Seite (`build-site.sh`) und veröffentlicht sie auf
 GitHub Pages. Der Browser lädt nur die fertige `events.json`.
 
-Die Quellen einer Stadt stehen in [`staedte/<kennung>.yml`](staedte/bonn.yml). Format, Quellen-Typen und Sonderfälle:
-[ARCHITEKTUR.md](ARCHITEKTUR.md). **Weitere Städte lassen sich noch nicht veröffentlichen** – Oberfläche und Build
-sind bisher nur auf Bonn ausgelegt.
+Die Quellen einer Stadt stehen in [`staedte/<kennung>.yml`](staedte/bonn.yml). Aufbau des Projekts:
+[ARCHITEKTUR.md](ARCHITEKTUR.md).
+
+## Deine Stadt hinzufügen
+
+Meist reicht eine YAML-Datei mit den Quellen. Die Anleitung steht in **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+Sammeln und lokales Testen gehen schon, die Veröffentlichung weiterer Städte ist noch in Arbeit.
 
 ## Quellen (Bonn)
 
