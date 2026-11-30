@@ -8,7 +8,7 @@ weitere Städte kommen per Pull Request mit einer einzigen Datei dazu.
 | Thema | Entscheidung |
 |---|---|
 | Hosting | GitHub Pages, privater Account, keine eigene Domain |
-| Adresse | `https://<account>.github.io/agenda/<stadt>/` – Städte als Pfade, ein Repo `agenda` |
+| Adresse | `https://ceddie.github.io/agenda/<stadt>/` (Bonn: `/agenda/bonn/`) – Städte als Pfade, ein Repo `agenda` |
 | Plattform | nur Web-App (PWA); Android-App und Termux-Betrieb entfallen |
 | Nutzerdaten | ausschließlich lokal im Browser (Favoriten, Filter, Gesehen-Status) – kein Konto, kein Tracking, kein eigener Server |
 | Termindaten | öffentlich, werden von GitHub Actions gesammelt und als statisches JSON veröffentlicht |
