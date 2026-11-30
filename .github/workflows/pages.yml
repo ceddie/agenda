@@ -26,17 +26,21 @@ jobs:
         with:
           node-version: 22
       # Sammel-Stand vom letzten Lauf (Erstsichtung für „Neu“, bonn.de-Cache) – kein Commit nötig
-      - uses: actions/cache/restore@v4
+      - id: stand
+        uses: actions/cache/restore@v4
         with:
           path: data
           key: daten-${{ github.run_id }}
           restore-keys: daten-
+      # Bei einem Push wird mit dem letzten Stand sofort veröffentlicht; gesammelt wird nach Zeitplan oder von Hand
       - name: Termine sammeln
+        id: sammeln
+        if: github.event_name != 'push' || steps.stand.outputs.cache-matched-key == ''
         run: node server.js --refresh-only
         env:
           REFRESH_TIMEOUT_SEC: '1200'   # bonn.de wird bewusst langsam abgefragt
       - uses: actions/cache/save@v4
-        if: always()
+        if: always() && steps.sammeln.outcome != 'skipped'
         with:
           path: data
           key: daten-${{ github.run_id }}
