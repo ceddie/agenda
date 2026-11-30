@@ -895,6 +895,7 @@ async function refresh() {
   if (favChanged) env.save('favorites', favs);
   const data = { updated: Date.now(), window: win, events, posts, errors: state.errors };
   env.save('events', data);
+  env.save('ics-cache', icsCache); // auch nach Zeitlimit sichern, sonst beginnt der nächste Lauf von vorn
   preview = null;
   state.running = false;
   console.log(new Date().toISOString(), 'refresh done', events.length, 'events', JSON.stringify(state.errors));

@@ -13,6 +13,7 @@ const PUB = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
 fs.mkdirSync(DATA, { recursive: true });
 const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
+if (process.env.REFRESH_TIMEOUT_SEC) config.refreshTimeoutSec = Number(process.env.REFRESH_TIMEOUT_SEC);
 const PORT = Number(process.env.PORT || config.port || 8787);
 const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Mobile Safari/537.36 BonnerAgenda/1.0';
 

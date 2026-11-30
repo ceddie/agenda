@@ -6,7 +6,7 @@ const ICON = { 'Politik & Gesellschaft': '🏛️ ', Philosophie: '🦉 ', 'Tech
   'Comedy & Kabarett': '😂 ', 'Tanz & Party': '🪩 ', 'Märkte & Feste': '🎪 ', 'Führungen & Ausflüge': '🚶 ', 'Familie & Kinder': '🧸 ', 'Sport & Bewegung': '⚽ ', 'Kurse & Workshops': '🛠️ ' };
 const GENRES = ['Klassik', 'Kirchenmusik', 'Chor', 'Pop & Rock', 'Jazz & Blues', 'Folk & Weltmusik', 'Weitere Musik'];
 const DAY = 86400000;
-const APP_VERSION = '2.7'; // wird von android/build-apk.sh als versionName übernommen
+const APP_VERSION = '2.8'; // wird von android/build-apk.sh als versionName übernommen
 const $ = (s) => document.querySelector(s);
 const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -14,7 +14,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('ba:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('ba:' + k, JSON.stringify(v)); } catch {} },
 };
-const ui = { topics: new Set(store.get('topics', [])), mode: store.get('mode', 'curated'), range: 7, genres: new Set(store.get('genres', [])), favOnly: store.get('favOnly', false), newOnly: store.get('newOnly', false), q: '' };
+const ui = { topics: new Set(store.get('topics', [])), mode: store.get('mode', 'curated'), genres: new Set(store.get('genres', [])), favOnly: store.get('favOnly', false), newOnly: store.get('newOnly', false), q: '' };
 let data = { events: [], posts: [], updated: null };
 let favs = {};
 let favVersion = 0; // zählt lokale Favoriten-Änderungen, damit ein gleichzeitiges Neuladen sie nicht überschreibt
@@ -269,7 +269,7 @@ function matches(ev, ignoreNew = false, ignoreTopic = false) {
   if (ui.newOnly && !ignoreNew && !isNew(ev)) return false;
   const isMusic = (ev.topics || []).includes(MUSIC);
   // Unterfilter Musikrichtung: wirkt nur auf Konzerte, andere Termine bleiben unberührt
-  if (isMusic && ui.genres.size && !(ev.genres || ['Weitere Musik']).some((g) => ui.genres.has(g))) return false;
+  if (isMusic && ui.topics.has(MUSIC) && ui.genres.size && !(ev.genres || ['Weitere Musik']).some((g) => ui.genres.has(g))) return false;
   if (ui.mode === 'curated' && !forYou(ev)) return false;
   if (!ignoreTopic && ui.topics.size && !ev.topics.some((t) => ui.topics.has(t))) return false;
   return searchHit(ev);
@@ -306,17 +306,19 @@ function card(ev) {
   </article>`;
 }
 
+// noch nicht vorbei – gilt für Liste und Zähler gleichermaßen
+const upcoming = (e, now = Date.now()) => (e.ongoing ? e.end >= now : (e.end || e.start + 2 * 3600000) >= now - 3 * 3600000);
+
 function renderEvents() {
   const now = Date.now();
   const startToday = now - 3 * 3600000;
-  const horizon = ui.favOnly || ui.newOnly ? Infinity : now + ui.range * DAY; // Neu & Favoriten: unabhängig vom Zeitraum
   let all = data.events.filter((e) => matches(e));
   // gemerkte Termine, die nicht mehr in den Quellen stehen, aus der Kopie anzeigen (auch in der Gesamtliste)
   const known = new Set(data.events.map((e) => e.id));
   const orphans = Object.values(favs).filter((e) => e.title && e.start && !known.has(e.id) && searchHit(e));
   if (orphans.length) all = all.concat(orphans).sort((a, b) => a.start - b.start);
-  const ongoing = all.filter((e) => e.ongoing && e.end >= now && e.start <= horizon);
-  const single = all.filter((e) => !e.ongoing && (e.end || e.start + 2 * 3600000) >= startToday && e.start <= horizon);
+  const ongoing = all.filter((e) => e.ongoing && upcoming(e, now));
+  const single = all.filter((e) => !e.ongoing && upcoming(e, now));
 
   $('#ongoing').hidden = !ongoing.length;
   $('#ongoing-n').textContent = `(${ongoing.length})`;
@@ -349,10 +351,13 @@ function renderEvents() {
 
 function standText() {
   if (!data.events.length) return `Stand: ${ago(data.updated)}`;
-  const nNew = data.events.filter((e) => isNew(e) && (e.end || e.start) >= Date.now() - 3 * 3600000).length;
-  return `Stand: ${ago(data.updated)} · ${data.events.filter(forYou).length} für mich / ${data.events.length} gesamt` + (nNew ? ` · ${nNew} neu` : '');
+  const list = data.events.filter((e) => upcoming(e));
+  const nNew = list.filter(isNew).length;
+  return `Stand: ${ago(data.updated)} · ${list.filter(forYou).length} für mich / ${list.length} gesamt` + (nNew ? ` · ${nNew} neu` : '');
 }
 function render() {
+  // auf 🚫 gesetzte Themen haben keinen Chip mehr – sie dürfen nicht unsichtbar weiterfiltern
+  for (const t of [...ui.topics]) if (prof.topics[t] === -1) { ui.topics.delete(t); store.set('topics', [...ui.topics]); }
   $('#stand').textContent = standText();
   renderChips();
   renderEvents();

@@ -10,7 +10,11 @@ rm -rf _site
 mkdir -p "$OUT"
 cp -r public/. "$OUT/"
 cp core.js "$OUT/"
-if [ -f data/events.json ]; then cp data/events.json "$OUT/events.json"
+# veröffentlicht werden nur Termine mit kurzem Auszug – keine Telegram-Beiträge, keine Volltexte
+if [ -f data/events.json ]; then node -e '
+const fs = require("fs"), d = JSON.parse(fs.readFileSync("data/events.json", "utf8"));
+for (const e of d.events) { const c = [...(e.desc || "")]; if (c.length > 300) e.desc = c.slice(0, 299).join("").trimEnd() + "…"; }
+fs.writeFileSync(process.argv[1], JSON.stringify({ ...d, posts: [] }));' "$OUT/events.json"
 else echo '{"updated":null,"events":[],"posts":[]}' > "$OUT/events.json"; fi
 # statischer Modus: Termine aus events.json, persönliche Daten nur im localStorage
 sed -i 's|<meta charset="utf-8">|<meta charset="utf-8">\n  <meta name="agenda-mode" content="static">|' "$OUT/index.html"

@@ -33,6 +33,8 @@ jobs:
           restore-keys: daten-
       - name: Termine sammeln
         run: node server.js --refresh-only
+        env:
+          REFRESH_TIMEOUT_SEC: '1200'   # bonn.de wird bewusst langsam abgefragt
       - uses: actions/cache/save@v4
         if: always()
         with:
