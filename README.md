@@ -29,7 +29,9 @@ Eine Webseite darf fremde Seiten nicht direkt abrufen (CORS). Deshalb sammelt ei
 (`node server.js --refresh-only`), baut die Seite (`build-site.sh`) und veröffentlicht sie auf
 GitHub Pages. Der Browser lädt nur die fertige `events.json`.
 
-Pläne für weitere Städte und das Format der Quellen-Dateien: [ARCHITEKTUR.md](ARCHITEKTUR.md).
+Die Quellen einer Stadt stehen in [`staedte/<kennung>.yml`](staedte/bonn.yml). Format, Quellen-Typen und Sonderfälle:
+[ARCHITEKTUR.md](ARCHITEKTUR.md). **Weitere Städte lassen sich noch nicht veröffentlichen** – Oberfläche und Build
+sind bisher nur auf Bonn ausgelegt.
 
 ## Quellen (Bonn)
 
@@ -46,16 +48,18 @@ Pläne für weitere Städte und das Format der Quellen-Dateien: [ARCHITEKTUR.md]
 | Theater Bonn | CultureBase-JSON |
 | Links-Grüne Liste | WordPress/Tribe-REST-API |
 | SDS – bundesweite Bildungsreihe | linke-sds.org/mitmachen |
-| Datenburg (Hackspace) | feste Termine aus `config.json` |
+| Datenburg (Hackspace) | feste Termine aus `staedte/bonn.yml` |
 | Telegram-Kanäle (Flying High, Alte VHS, Bündnis gegen Rechts, Linkes Zentrum, Bonn.jetzt) | öffentliche Vorschau `t.me/s/<kanal>` |
 
 Übernommen werden nur Titel, Zeit, Ort, Link und ein Auszug – für Details führt jeder Termin zur Quelle.
 
 ## Lokal entwickeln
 
-Node.js ab Version 20, keine weiteren Pakete:
+Node.js ab Version 22:
 
 ```sh
+npm ci --ignore-scripts                   # einmalig: yaml, ical.js, ajv
+npm test                                  # Stadt-Dateien prüfen und Tests ausführen
 PORT=8790 node server.js                  # Server mit Live-Abruf unter http://127.0.0.1:8790/
 node server.js --refresh-only             # nur Termine sammeln (nach data/)
 node server.js --test-source "Uni Bonn"   # einzelne Quelle testen
@@ -64,10 +68,17 @@ sh build-site.sh                          # statische Seite nach _site/ bauen (w
 
 | Pfad | Inhalt |
 |---|---|
-| `core.js` | Quellen, Erkennung, Klassifikation, Favoriten (läuft in Node und im Browser) |
+| `staedte/` | eine Datei je Stadt: Quellen und Einstellungen |
+| `schema/` | Format der Stadt-Dateien |
+| `sammler/adapter/` | allgemeine Quellen-Typen |
+| `sammler/spezial/` | Sonderfälle je Stadt, Vorlage in `_vorlage.js` |
+| `core.js` | Erkennung, Klassifikation, Zusammenführung, Favoriten (läuft in Node und im Browser) |
 | `server.js` | Sammeln per Kommandozeile und lokaler Entwicklungsserver |
-| `config.json` | Einstellungen, Telegram-Kanäle, feste Termine |
 | `public/` | Web-Oberfläche (HTML/CSS/JS, Service Worker, Icons) |
 | `site-index.html` | Städte-Übersicht unter `/agenda/` |
 | `build-site.sh` | baut `_site/` für GitHub Pages |
-| `android/`, `start.sh`, `serve.sh`, `remind.sh`, `setup-reminders.sh` | frühere Android-/Termux-Variante, wird nicht mehr weiterentwickelt |
+| `android/`, `start.sh`, `serve.sh`, `remind.sh`, `setup-reminders.sh` | frühere Android-/Termux-Variante, nicht mehr lauffähig (letzter passender Stand: Commit `7832677`) |
+
+## Lizenz
+
+[AGPL-3.0](LICENSE): Wer eine veränderte Fassung online anbietet, muss deren Quellcode ebenfalls offenlegen.

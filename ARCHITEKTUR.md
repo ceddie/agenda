@@ -22,75 +22,67 @@ Bisher lief der Abruf im Node-Server (Termux) bzw. in der WebView über `file://
 
 ```
 GitHub Actions (cron, alle 6 h)
-  └─ sammler/  liest staedte/*.yml → ruft Adapter → klassifiziert → führt Dubletten zusammen
-       └─ schreibt _site/<stadt>/events.json + quellen.json
+  └─ liest staedte/bonn.yml → ruft Adapter → klassifiziert → führt Dubletten zusammen
+       └─ schreibt _site/bonn/events.json
             └─ Deploy auf GitHub Pages
 Browser
-  └─ lädt nur /agenda/<stadt>/events.json (gleiche Origin)
-  └─ Favoriten etc. in localStorage, Schlüssel pro Stadt: "<stadt>:favoriten"
+  └─ lädt nur /agenda/bonn/events.json (gleiche Origin)
+  └─ Favoriten etc. in localStorage (noch nicht nach Städten getrennt)
 ```
 
 Nebeneffekt: Jede Quelle wird einmal pro Lauf abgefragt statt einmal pro Nutzer – gut für bonn.de,
 das schnelle Abrufe drosselt.
 
-## Verzeichnisaufbau (Ziel)
+## Verzeichnisaufbau
 
 ```
-staedte/
-  bonn.yml                   Quellen + Einstellungen einer Stadt
-schema/
-  stadt.schema.json          Format der Stadt-Dateien (CI-Prüfung)
-sammler/                     Node.js, läuft nur in Actions
-  index.js                   Einstieg: alle oder eine Stadt sammeln
-  adapter/                   generische Quellen-Typen
-    ical.js rss.js wordpress-tribe.js gancio.js plone.js telegram.js html.js wiederkehrend.js
-  spezial/                   Quellen, die eigenen Code brauchen (bonn-de.js, theater-bonn.js, …)
-  klassifikation.js          Themen, Musik-Richtungen, Vorträge, Schauspiel, Spiele
-web/                         eine Oberfläche für alle Städte (HTML/CSS/JS, Service Worker)
-daten/<stadt>/stand.json     Sammel-Stand (Erstsichtung für „Neu“, Caches) – wird vom Lauf committet
-.github/workflows/
-  sammeln.yml                cron + manuell: sammeln, Stand committen, Pages deployen
-  pruefen.yml                bei PR: Schema prüfen, geänderte Stadt testweise sammeln
+staedte/<kennung>.yml          Quellen + Einstellungen einer Stadt
+schema/stadt.schema.json       Format der Stadt-Dateien
+sammler/adapter/               allgemeine Quellen-Typen
+sammler/spezial/<kennung>/     Sonderfälle einer Stadt (werden automatisch gefunden)
+sammler/spezial/gemeinsam/     Sonderfälle, die mehrere Städte nutzen können
+sammler/spezial/_vorlage.js    Vorlage für neue Sonderfälle
+sammler/pruefen.js             Prüfung (npm run pruefen), Tests in sammler/test/ (npm test)
+core.js                        Erkennung, Klassifikation, Zusammenführung, Favoriten
+public/                        Oberfläche
 ```
 
-Der Lauf committet `daten/` bei jeder Änderung. Das hält den Stand für „Neu seit 24 h“ fest und
-verhindert, dass GitHub zeitgesteuerte Workflows nach 60 Tagen ohne Aktivität abschaltet.
+Der Sammel-Stand (`data/`) liegt im Actions-Cache und wird nicht committet. Offen: GitHub schaltet
+zeitgesteuerte Workflows nach 60 Tagen ohne Repo-Aktivität ab.
 
-## Format einer Stadt-Datei (Entwurf)
+## Format einer Stadt-Datei
 
-```yaml
-stadt: Bonn
-kennung: bonn                 # wird zum Pfad /agenda/bonn/
-zeitzone: Europe/Berlin
-tage_voraus: 21
-quellen:
-  - name: Harmonie Bonn
-    typ: wordpress-tribe      # ical | rss | wordpress-tribe | gancio | plone | telegram | html | wiederkehrend | spezial
-    url: https://www.harmonie-bonn.de
-    filter: { kategorie: Concert }
-    themen: [Konzerte & Musik]
-    beschreibung: Konzerte (Pop, Rock, Jazz, Folk)
-  - name: Datenburg
-    typ: wiederkehrend
-    termine:
-      - titel: Offener Burgabend
-        regel: weekly
-        wochentag: 2
-        zeit: "18:00"
-        ort: Datenburg, Bornheimer Straße 25, Bonn
-  - name: Veranstaltungskalender der Stadt Bonn
-    typ: spezial
-    modul: bonn-de
-    url: https://www.bonn.de/bonn-erleben/ausgehen-und-erleben/veranstaltungskalender.php
-```
+Beispiel: [`staedte/bonn.yml`](staedte/bonn.yml). Alle Felder: [`schema/stadt.schema.json`](schema/stadt.schema.json).
 
-Aus den `quellen` entsteht automatisch die Quellenliste auf der Seite.
+| Typ | Wofür |
+|---|---|
+| `ical` | Kalender-Dateien (.ics) samt Serienterminen und Zeitzonen |
+| `rss` | Feeds mit Termindatum (`ev:startdate`, `xcal:dtstart`) |
+| `jsonld` | Webseiten mit eingebetteten schema.org-Terminen |
+| `wordpress-tribe` | WordPress mit „The Events Calendar“ |
+| `gancio` | Gancio-Kalender |
+| `plone` | Plone-Veranstaltungslisten |
+| `telegram` | öffentliche Telegram-Kanäle |
+| `wiederkehrend` | feste regelmäßige Termine |
+| `spezial` | Sonderfall mit eigenem Code |
 
-## Termin-Datensatz (`events.json`)
+## Sonderfälle
 
-`id, titel, start, ende, ganztags, ort, url, quelle, themen[], auszug, entdeckt`
+Passt kein allgemeiner Typ, bekommt die Stadt ein eigenes Modul – ohne Änderung am übrigen Code:
 
-- `auszug`: höchstens ca. 300 Zeichen, Volltexte werden nicht übernommen – es wird auf die Quelle verlinkt.
+1. `sammler/spezial/_vorlage.js` nach `sammler/spezial/<kennung>/<name>.js` kopieren und anpassen.
+2. In der Stadt-Datei `typ: spezial`, `modul: <kennung>/<name>` und bei Bedarf `optionen` eintragen.
+3. `STADT=<kennung> node server.js --test-source "<Name>"` und `npm test` ausführen.
+
+- Ein Modul beschreibt seine Einstellungen selbst (`optionen`, `pflicht`); die Prüfung wertet das aus.
+- Es kann allgemeine Adapter mitbenutzen (`adapter('ical')`) und sich zwischen Läufen etwas merken (`speicher`).
+- Eine Stadt darf nur eigene und gemeinsame Module verwenden.
+- Ein fehlerhaftes Modul legt nur seine eigene Quelle lahm. Ungültige Links und Zeiten werden verworfen.
+- Module sind Code und laufen beim Sammeln mit: vor dem Übernehmen immer durchlesen.
+
+## Veröffentlichte Daten (`events.json`)
+
+Nur Termine mit höchstens 300 Zeichen Auszug. Volltexte und Telegram-Beiträge bleiben im Sammel-Stand.
 
 ## Was aus dem bisherigen Stand wegfällt oder sich ändert
 
@@ -98,9 +90,7 @@ Aus den `quellen` entsteht automatisch die Quellenliste auf der Seite.
   `remind.sh`, `setup-reminders.sh`) entfallen.
 - **Erinnerungen:** Ohne Server keine geplanten Push-Benachrichtigungen. Stattdessen „In Kalender“
   (`.ics`-Export) – der Kalender des Geräts erinnert.
-- **`core.js`** wird aufgeteilt: Sammeln und Klassifizieren → `sammler/`, Favoriten und Anzeige → `web/`.
-  Bonn-spezifische Listen (z. B. `CLUBS`, `PLAY_BAD_VENUE`, `BONN_CAT_TOPICS`) wandern in `bonn.yml`
-  oder in die Spezial-Adapter.
+- **`config.json`** ist durch `staedte/bonn.yml` ersetzt; Bonner Sonderfälle liegen in `sammler/spezial/bonn/`.
 
 ## Rechtliches (vor Veröffentlichung)
 
@@ -110,5 +100,7 @@ Aus den `quellen` entsteht automatisch die Quellenliste auf der Seite.
 
 ## Offen
 
-- GitHub-Accountname (bestimmt die Adresse)
-- Name des Repos (Vorschlag: `agenda`)
+1. ✓ Format, Schema, allgemeine Adapter, Sonderfälle je Stadt, Bonn umgestellt
+2. Oberfläche, Browser-Speicher, Service Worker und Build für mehrere Städte
+3. PR-Prüfung ohne Schreibrechte, Anleitung für Beiträge, Branchschutz
+4. Probe mit einer zweiten Stadt (Köln)

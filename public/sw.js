@@ -1,5 +1,5 @@
 // Service Worker: App-Hülle offline verfügbar, Termine "network first" mit Fallback auf den letzten Stand.
-const CACHE = 'bonner-agenda-v31';
+const CACHE = 'bonner-agenda-v32';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

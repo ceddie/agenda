@@ -7,19 +7,24 @@ const fs = require('fs');
 const { execFile } = require('child_process');
 const path = require('path');
 const createCore = require('./core.js');
+const { ladeStadt } = require('./sammler/stadt.js');
+const { quelle, adapter } = require('./sammler/adapter');
 
 const ROOT = __dirname;
 const PUB = path.join(ROOT, 'public');
-const DATA = path.join(ROOT, 'data');
+const STADT = process.env.STADT || 'bonn';
+const DATA = STADT === 'bonn' ? path.join(ROOT, 'data') : path.join(ROOT, 'data', STADT);
+const config = ladeStadt(STADT);
 fs.mkdirSync(DATA, { recursive: true });
-const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
 if (process.env.REFRESH_TIMEOUT_SEC) config.refreshTimeoutSec = Number(process.env.REFRESH_TIMEOUT_SEC);
-const PORT = Number(process.env.PORT || config.port || 8787);
+const PORT = Number(process.env.PORT || 8787);
 const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Mobile Safari/537.36 BonnerAgenda/1.0';
 
 const dataFile = (name) => path.join(DATA, `${name}.json`);
 const core = createCore({
   config,
+  quelle,
+  adapter,
   async fetchText(url, timeout) {
     const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'de-DE,de;q=0.9' }, signal: AbortSignal.timeout(timeout) });
     if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
@@ -191,7 +196,8 @@ if (process.argv.includes('--refresh-only')) { refresh().then(() => process.exit
 if (process.argv.includes('--test-source')) {
   const name = process.argv[process.argv.indexOf('--test-source') + 1];
   const back = Number(process.argv[process.argv.indexOf('--test-source') + 2] || 0);
-  const fn = SOURCES.find(([n]) => n === name)[1];
+  const fn = (SOURCES.find(([n]) => n === name) || [])[1];
+  if (!fn) { console.error(`Unbekannte Quelle „${name}“. Vorhanden: ${SOURCES.map(([n]) => n).join(', ')}`); process.exit(1); }
   const now = Date.now();
   fn({ start: berlinMidnight(now) - back * DAY, end: berlinMidnight(now) + 60 * DAY }, () => {}).then((evs) => {
     for (const e of evs.sort((a, b) => a.start - b.start)) console.log(new Date(e.start).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' }), e.noTime ? '(ohne Zeit)' : '', '|', e.title, '|', e.location);

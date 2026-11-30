@@ -1,7 +1,9 @@
-// Bonner Agenda – Kern: Quellen abrufen, Termine erkennen, klassifizieren, Favoriten.
+// Agenda – Kern: Quellen abrufen, Termine erkennen, klassifizieren, Favoriten.
 // Läuft unverändert in Node (server.js, Termux) und im WebView der Android-App (ohne Server).
 // Alles Umgebungsabhängige kommt über `env`:
-//   env.config                 Inhalt von config.json
+//   env.config                 Inhalt der Stadt-Datei staedte/<kennung>.yml (im Browser leer)
+//   env.quelle(q, helfer)      Adapter für eine Quelle: async (win, progress, q, live) => Termine
+//   env.adapter(typ, helfer)   allgemeiner Adapter nach Typ – damit Spezial-Module darauf aufbauen können
 //   env.fetchText(url, ms)     Seite als Text laden (wirft bei Fehler/HTTP-Status ≠ 2xx)
 //   env.load(name, fallback)   gespeichertes JSON lesen ('events', 'favorites', 'ics-cache', 'reminded')
 //   env.save(name, obj)        JSON speichern
@@ -32,7 +34,9 @@ function sha1(str) {
 }
 
 function createCore(env) {
-const config = env.config || {};
+const config = env.config || {}; // Inhalt von staedte/<kennung>.yml (im Browser leer)
+const quellen = config.quellen || [];
+const kanaele = quellen.filter((q) => q.typ === 'telegram').flatMap((q) => q.kanaele || []);
 const DAY = 86400000;
 
 // ---------- Hilfsfunktionen ----------
@@ -109,7 +113,9 @@ const GENRES = [
   ['Pop & Rock', /\brock|\bpop\b|punk|indie|metal|hardcore|grunge|shoegaze|\bemo\b|emogaze|tribute|hip.?hop|\brap\b|reggae|soul|funk|elektro|techno|electronic|singer.?songwriter|\bband\b|tour 20|album.?release|cover live/i],
   ['Folk & Weltmusik', /folk|weltmusik|world music|fado|flamenco|klezmer|irish|celtic|tango|afrika|india|balkan|latin|cantus|chanson|liedermach/i],
 ];
-const CLUBS = /rpz bonn|kult ?41|pawlow|\bbla\b|alte vhs|harmonie|bikini beach|carpe noctem|session bonn|n8lounge|club/i;
+// Clubs und Spielstätten der Stadt, deren Konzerte ohne erkennbare Richtung als Pop & Rock gelten (Stadt-Datei: musik_clubs)
+const reEsc = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const CLUBS = new RegExp([...(config.musik_clubs || []).map((c) => (c.length <= 3 ? `\\b${reEsc(c)}\\b` : reEsc(c))), 'club'].join('|'), 'i');
 function musicGenres(text, fallback = 'Weitere Musik') {
   const g = GENRES.filter(([, re]) => re.test(text)).map(([k]) => k);
   if (!g.length && CLUBS.test(text)) return ['Pop & Rock'];
@@ -135,7 +141,6 @@ function isTalk(ev) { const hay = `${ev.title} ${(ev.tags || []).join(' ')}`; re
 const PLAY = 'Schauspiel';
 // Kein Sprechtheater (Oper, Musical, Kinder-/Familienstücke, Comedy, Mitmachformate)
 const PLAY_NOISE = /musical|\boper\b|operette|ballett|weihnachtstheater|schwarzlicht|familien|kinder|märchen|puppen|zauber|comedy|impro|circus|zirkus|karneval|u27-preview|vorlese|offene probe|workshop|führung|kunst gegen bares|open stage|hommage|chanson/i;
-const PLAY_BAD_VENUE = /oper bonn|opernhaus|junges theater|marabu|springmaus|thalia|haus der familie/i;
 // Brett-, Karten-, Rollenspiel-Treffs
 const GAMES = 'Spiele';
 const GAME_RE = /brettspiel|kartenspiel|gesellschaftsspiel|spieleabend|spieletreff|spielenachmittag|spieleabend|spielewiese|spielecafé|spielerunde|game night|board ?games?|tabletop|rollenspiel|pen ?(&|and|und) ?paper|\bd&d\b|dungeons|tabletop|skatabend|doppelkopf|schachtreff|schachabend|offener schach|go-?treff|magic: the gathering|spielkultur/i;
@@ -151,16 +156,7 @@ function classify(ev, extra = '') {
 // Interne Schulungen, Service-, Kinder- und Karriereangebote → ev.noise (zählt nur bei passenden Interessen)
 const NOISE = /welcome|medientraining|self-management|selbstmanagement|zeitmanagement|\blehre\b|lehrveranstaltung|lehrkr[äa]fte|didakti|gamification|postdoc|phd|doktorand|doctoral|founders|business|gründ|chit-chat|krankenversicherung|karriere|career|beruflich|umschulung|evaluation|betreuungskonzept|company visit|expat|deutschkurs|sprachkurs|repair|basar|flohmarkt|senioren|kinder|kita|schüler|infoabend|studieninfo|orientierung|sprechstunde|impostor|resilienz|coaching|bewerbung|stammtisch der|tanz.?workshop|adventscafé|yoga|bilderbuch|vorlese|elternabend|heizungskeller|pflegende|kompaktkurs|demenz|lesecafé|videoabend|kinderbuch/i;
 
-// ---------- Quelle: bonn.de (Stadt Bonn) ----------
-const BONN_CAL = 'https://www.bonn.de/bonn-erleben/ausgehen-und-erleben/veranstaltungskalender.php';
-// bonn.de-Kategorien → Themen für andere Interessen
-const BONN_CAT_TOPICS = [[/^(Familien\/Kinder|Kinder|Ferienaktion)/, 'Familie & Kinder'], [/^Sport$/, 'Sport & Bewegung'], [/^Tanz$/, 'Tanz & Party'],
-  [/^Kabarett\/Comedy$/, 'Comedy & Kabarett'], [/^(Markt\/Messe|Fest\/Festival|Weihnachtsmarkt|Karneval)$/, 'Märkte & Feste'],
-  [/^(Führung\/Rundgang|Tour)$/, 'Führungen & Ausflüge'], [/^(Kurs|Aktion\/Workshop|Fortbildung)$/, 'Kurse & Workshops']];
-// bonn.de-Kategorien, die als Tag am Termin angezeigt werden
-const BONN_TAG_CATS = ['Vortrag/Diskussion', 'Lesung', 'Tagung/Kongress', 'Gedenkveranstaltung', 'Film/Medien', 'Kurs', 'Sport', 'Sprechstunde', 'Karneval', 'Markt/Messe', 'Ferienaktion', 'Fortbildung', 'Hilfsaktion', 'Tour', 'Kabarett/Comedy', 'Tanz', 'Fest/Festival',
-  'Ausstellung', 'Theater/Oper', 'Führung/Rundgang', 'Aktion/Workshop', 'Sitzung', 'Online-Veranstaltung', 'Informations-Veranstaltung', 'Treffen/Austausch', 'Kostenlos'];
-
+// ---------- Formate lesen (RSS, iCal, Fließtext) – für Adapter und Spezial-Module ----------
 function parseRss(xml) {
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, it]) => ({
     title: decodeEntities(pick(it, /<title>([\s\S]*?)<\/title>/)).trim(),
@@ -195,220 +191,6 @@ function icsDate(v, params = '') {
   return { ts: berlinToUtc(+y, +mo, +d, +h, +mi), dateOnly: false };
 }
 
-const icsCache = env.load('ics-cache', {});
-
-async function srcBonnDe(win, progress, live = () => {}) {
-  const links = new Map();
-  const add = (it) => { if (it.link && !links.has(it.link)) links.set(it.link, it); };
-  const days = [];
-  for (let t = win.start; t < win.end; t += DAY) days.push(fmtDE(t + 3 * 3600000));
-  const q = (extra) => `${BONN_CAL}?sp%3Aout=rss${extra}`;
-  const urls = [
-    ...days.map((d) => q(`&sp%3AdateFrom%5B%5D=${d}&sp%3AdateTo%5B%5D=${d}`)),
-    ...(config.bonnDeFulltext || []).map((w) => q(`&sp%3AdateFrom%5B%5D=${days[0]}&sp%3AdateTo%5B%5D=${days[days.length - 1]}&sp%3Afulltext%5B%5D=${encodeURIComponent(w)}`)),
-  ];
-  let done = 0, failed = 0, ok = 0;
-  await pool(urls, 2, async (u) => {
-    if (!ok && failed >= 3) { failed++; return; } // Server blockt gerade – nicht weiter hämmern
-    try { const xml = await get(u, { tries: 2 }); parseRss(xml).forEach(add); ok++; } catch { failed++; }
-    progress(`Listen ${++done}/${urls.length}`); await sleep(150);
-  });
-  const offline = !ok;
-  // Wenn bonn.de blockt: Termine aus dem lokalen iCal-Zwischenspeicher rekonstruieren
-  const items = offline ? Object.keys(icsCache).map((link) => ({ link, title: '', desc: '', image: '' })) : [...links.values()];
-  const now = Date.now(); done = 0;
-  const out = [];
-  live(out); // Zwischenstand für die Vorschau während des Ladens
-  const pending = [];
-  let venueFails = 0;
-  // Veraltete iCal-Einträge nur begrenzt pro Lauf erneuern, damit nicht alle gleichzeitig ablaufen und jeder 5. Lauf ewig dauert
-  let staleBudget = 60;
-  await pool(items, 3, async (it) => {
-    let ics = icsCache[it.link];
-    if (!offline && (!ics || (now - ics.fetched > 5 * DAY && staleBudget-- > 0) || now - ics.fetched > 20 * DAY)) {
-      try { ics = { fetched: now, text: await get(it.link + '?sp%3Aout=iCal'), venue: ics?.venue }; icsCache[it.link] = ics; } catch { ics = null; }
-      await sleep(120);
-    }
-    // Ortsname (z. B. „Mathematikzentrum, Lipschitzsaal“) steht nur auf der Veranstaltungsseite, nicht im iCal – einmalig holen und merken
-    if (!offline && ics && ics.venue === undefined && venueFails < 5) {
-      try { ics.venue = bonnVenue(await get(it.link, { tries: 1 })); venueFails = 0; } catch { venueFails++; }
-      await sleep(120);
-    }
-    progress(`Details ${++done}/${items.length}`);
-    const vevents = ics ? parseIcs(ics.text) : [];
-    if (ics) it.venue = ics.venue || '';
-    if (!vevents.length) {
-      const ts = Date.parse(it.pubDate);
-      if (!isNaN(ts)) out.push(mkBonn(it, {}, ts, null, false));
-      return;
-    }
-    for (const v of vevents) {
-      const s = icsDate(v.DTSTART, v.DTSTART_params), e = icsDate(v.DTEND, v.DTEND_params);
-      if (!s) continue;
-      const endTs = e ? e.ts : s.ts;
-      if (endTs < win.start || s.ts > win.end) continue;
-      const ps = berlinParts(s.ts), pe = e ? berlinParts(e.ts) : null;
-      const allDay = s.dateOnly || (ps.h === 0 && ps.mi === 0 && pe && pe.h === 23 && pe.mi >= 58);
-      out.push(mkBonn(it, v, s.ts, e ? e.ts : null, allDay));
-    }
-  });
-  // Ort ohne eigenen Namen: bekannten Namen derselben Adresse übernehmen (ohne Raumangabe)
-  const byAddr = new Map();
-  for (const c of Object.values(icsCache)) {
-    if (!c.venue) continue;
-    const loc = parseIcs(c.text)[0]?.LOCATION;
-    if (loc) byAddr.set(normAddr(loc), c.venue.split(',')[0].trim());
-  }
-  for (const ev of out) ev.location = withVenue(ev.venue || byAddr.get(normAddr(ev.location)) || '', ev.location);
-  for (const ev of out) delete ev.venue;
-  for (const k of Object.keys(icsCache)) if (now - icsCache[k].fetched > 30 * DAY) delete icsCache[k];
-  env.save('ics-cache', icsCache);
-  out.partial = failed > 0;
-  if (offline) out.note = 'bonn.de antwortet gerade nicht – Termine aus Zwischenspeicher';
-  return out;
-}
-function bonnVenue(html) {
-  for (const m of html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)) {
-    try {
-      const j = JSON.parse(m[1]);
-      if (j['@type'] !== 'Event') continue;
-      const loc = [].concat(j.location || [])[0];
-      return decodeEntities(loc?.name || '').replace(/\s+/g, ' ').trim();
-    } catch {}
-  }
-  return '';
-}
-const normAddr = (a = '') => a.toLowerCase().replace(/straße/g, 'str').replace(/[^a-z0-9äöüß]/g, '');
-function withVenue(venue, addr) {
-  if (!venue) return addr;
-  if (!addr) return venue;
-  const a = normAddr(addr), head = normAddr(venue.split(',')[0]);
-  if (a.includes(head) || head.includes(a)) return addr.length >= venue.length ? addr : venue;
-  return `${venue}, ${addr}`;
-}
-function mkBonn(it, v, start, end, allDay) {
-  const cats = (v.CATEGORIES || '').split(',').map((s) => s.trim()).filter(Boolean);
-  const ev = {
-    source: 'Stadt Bonn', title: v.SUMMARY || it.title, url: it.link, start, end, allDay,
-    location: v.LOCATION || '', venue: it.venue || '', desc: (v.DESCRIPTION || it.desc || '').slice(0, 600), image: it.image || '',
-    tags: cats.filter((c) => BONN_TAG_CATS.includes(c)),
-  };
-  ev.topics = classify(ev, cats.join(' '));
-  if (cats.some((c) => ['Demokratie', 'Europa', 'Internationales', 'Integration/Migration', 'Klima', 'Gedenkveranstaltung'].includes(c)) && !ev.topics.includes('Politik & Gesellschaft')) ev.topics.push('Politik & Gesellschaft');
-  if (cats.includes('Wissenschaft') && !ev.topics.includes('Wissenschaft')) ev.topics.push('Wissenschaft');
-  const kidsOnly = cats.some((c) => /^Kinder|Familien|Jugendliche/.test(c)) && !cats.some((c) => /Erwachsene|Senior/.test(c));
-  // „Familien“ heißt bei bonn.de oft nur „auch für Familien geeignet“ – Thema nur bei Kindertitel, Kinderkategorie oder reinem Kinderangebot
-  ev.topics = ev.topics.filter((t) => t !== 'Familie & Kinder' || TOPICS[t].test(ev.title));
-  if (kidsOnly && !ev.topics.includes('Familie & Kinder')) ev.topics.push('Familie & Kinder');
-  for (const [re, t] of BONN_CAT_TOPICS) if (cats.some((c) => re.test(c)) && !ev.topics.includes(t)) ev.topics.push(t);
-  if (kidsOnly) ev.kidsOnly = true;
-  if (cats.includes('Sitzung')) { ev.topics = ['Politik & Gesellschaft']; ev.tags.push('Kommunalpolitik'); }
-  // Konzerte: Kategorie Musik/Konzert, kein Markt/Fest/Comedy/Tanz-Mischformat, nicht nur für Kinder
-  const concert = (cats.includes('Musik/Konzert') || cats.some((c) => /Beethoven-Orchester|Beethovenfest/.test(c))) &&
-    !cats.some((c) => ['Markt/Messe', 'Fest/Festival', 'Kabarett/Comedy', 'Tanz', 'Karneval', 'Kurs', 'Sport', 'Ausstellung'].includes(c));
-  const play = cats.includes('Theater/Oper') && !cats.some((c) => ['Markt/Messe', 'Fest/Festival', 'Kabarett/Comedy', 'Tanz', 'Karneval', 'Kurs', 'Sport', 'Musik/Konzert', 'Aktion/Workshop', 'Führung/Rundgang', 'Sitzung'].includes(c)) &&
-    !kidsOnly && !kidsAge(ev.title) && !NOISE.test(ev.title) && !PLAY_NOISE.test(ev.title) && !PLAY_BAD_VENUE.test(`${it.venue || ''} ${ev.location}`);
-  if (play) ev.topics.push(PLAY);
-  if (concert && !kidsOnly && !NOISE.test(ev.title) && !MUSIC_NOISE.test(`${ev.title} ${ev.venue} ${ev.location}`)) {
-    tagMusic(ev, cats.join(' '));
-  } else ev.topics = ev.topics.filter((t) => t !== 'Konzerte & Musik');
-  return ev;
-}
-
-// ---------- Quelle: Universität Bonn ----------
-async function srcUniBonn(win, progress) {
-  const out = [];
-  for (let page = 0; page < 60; page++) {
-    progress(`Seite ${page + 1}`);
-    const h = await get(`https://www.uni-bonn.de/de/veranstaltungen?b_start:int=${page * 15}`);
-    const blocks = h.split('<a class="event-wrapper').slice(1);
-    if (!blocks.length) break;
-    let beyond = 0;
-    for (const raw of blocks) {
-      const b = raw.slice(0, raw.indexOf('</a>'));
-      const url = pick(b, /href="([^"]+)"/);
-      const type = stripTags(pick(b, /class="event-type">([\s\S]*?)<\/span>/));
-      const title = stripTags(pick(b, /class="event-title">([\s\S]*?)<\/p>/));
-      const ds = pick(b, /event-date-start">[^,<]*,\s*(\d{2}\.\d{2}\.\d{4})/);
-      const de = pick(b, /event-date-end">[^,<]*,\s*(\d{2}\.\d{2}\.\d{4})/);
-      const ts = pick(b, /event-time-start"><span>(\d{1,2}:\d{2})/);
-      const te = pick(b, /event-time-end"><span>(\d{1,2}:\d{2})/);
-      if (!ds || !title) continue;
-      const mk = (d, t) => { const [dd, mm, yy] = d.split('.').map(Number); const [h1, m1] = (t || '0:0').split(':').map(Number); return berlinToUtc(yy, mm, dd, h1, m1); };
-      const start = mk(ds, ts);
-      const end = de ? mk(de, te || '23:59') : (te ? mk(ds, te) : null);
-      if (start > win.end) { beyond++; continue; }
-      if ((end || start + 3 * 3600000) < win.start) continue;
-      const ev = { source: 'Uni Bonn', title, url, start, end, allDay: !ts, location: '', desc: '', tags: type ? [type] : [] };
-      ev.topics = classify(ev);
-      if (!ev.topics.includes('Wissenschaft')) ev.topics.push('Wissenschaft');
-      out.push(ev);
-    }
-    if (beyond >= blocks.length / 2) break;
-  }
-  return out;
-}
-
-// ---------- Quelle: Uni-Bonn-Unterseiten mit Plone-Eventlisten (Philosophie, Ethik) ----------
-async function srcPloneList(win, progress, { url, source, topics, tags }) {
-  progress('lade');
-  const h = await get(url);
-  const out = [];
-  for (const a of h.split(/<article[^>]*>/).slice(1)) {
-    const body = a.slice(0, a.indexOf('</article>') > 0 ? a.indexOf('</article>') : 4000);
-    const link = body.match(/<a[^>]*class="[^"]*(?:summary url|contenttype-unibonnevent)[^"]*"[^>]*>([\s\S]*?)<\/a>/) ||
-                 body.match(/<a[^>]*href="[^"]+"[^>]*>([\s\S]*?)<\/a>/);
-    if (!link) continue;
-    const evUrl = pick(link[0], /href="([^"]+)"/);
-    const title = stripTags(link[1]);
-    const iso = pick(body, /class="dtstart" title="([^"]+)"/);
-    const isoEnd = pick(body, /class="dtend" title="([^"]+)"/);
-    const location = stripTags(pick(body, /class="location">([\s\S]*?)<\/span>/));
-    const desc = stripTags(pick(body, /class="description">([\s\S]*?)<\/span>/) || pick(body, /<p class="me-3">([\s\S]*?)<\/p>/));
-    let start = iso ? Date.parse(iso) : NaN;
-    if (isNaN(start)) { const d = stripTags(pick(body, /class="datedisplay">([\s\S]*?)<\/span>/)).match(/(\d{2})\.(\d{2})\.(\d{4})/); if (!d) continue; start = berlinToUtc(+d[3], +d[2], +d[1]); }
-    const end = isoEnd ? Date.parse(isoEnd) : null;
-    const base = { source, url: evUrl, location, tags: [...tags] };
-    const finish = (ev) => { ev.topics = [...new Set([...topics, ...classify(ev)])]; out.push(ev); };
-    // Reihen wie "• 19.11.2026: Prof. X – „Titel“" in Einzeltermine aufteilen
-    const subs = [...desc.matchAll(/(\d{1,2})\.(\d{1,2})\.(\d{4}):\s*([^•\n]+)/g)];
-    if (subs.length) {
-      const p = berlinParts(start);
-      for (const [, d, m, y, txt] of subs) {
-        const s = berlinToUtc(+y, +m, +d, p.h, p.mi);
-        if (s < win.start - 3 * 3600000 || s > win.end) continue;
-        finish({ ...base, title: `${title}: ${txt.trim()}`, start: s, end: null, allDay: p.h === 0 && p.mi === 0, desc: '' });
-      }
-    } else {
-      if ((end || start + 3 * 3600000) < win.start || start > win.end) continue;
-      const p = berlinParts(start);
-      finish({ ...base, title, start, end, allDay: !iso || (p.h === 0 && p.mi === 0), desc: desc.slice(0, 600) });
-    }
-  }
-  return out;
-}
-
-// ---------- Quelle: IMPULSE – Zentrum für interdisziplinären Austausch der Uni Bonn ----------
-async function srcImpulse(win, progress) {
-  progress('lade');
-  const h = await get('https://www.impulse.uni-bonn.de/events');
-  const out = [];
-  for (const [, url, raw] of h.matchAll(/<a class="title" href="([^"]+)">([^<]+)<\/a>/g)) {
-    const t = decodeEntities(raw).replace(/\s+/g, ' ').trim();
-    const m = t.match(/^(\d{1,2})\.\s*(?:[-+–]\s*(\d{1,2})\.)?\s*(\d{1,2})\.(\d{4})\s*:\s*(.+)$/);
-    if (!m) continue;
-    const [, d1, d2, mo, y, title] = m;
-    const start = berlinToUtc(+y, +mo, +d1);
-    const end = d2 ? berlinToUtc(+y, +mo, +d2, 23, 59) : null;
-    if ((end || start + DAY) < win.start || start > win.end) continue;
-    const ev = { source: 'IMPULSE Uni Bonn', title, url, start, end, allDay: true, noTime: true, location: 'IMPULSE, Adenauerallee 131, Bonn', desc: '', tags: [] };
-    ev.topics = [...new Set(['Wissenschaft', ...classify(ev)])];
-    out.push(ev);
-  }
-  return out;
-}
-
-// ---------- Quelle: Center for Science and Thought (CST) – Termine aus Fließtext erkennen ----------
 const MONTHS = { jan: 1, january: 1, januar: 1, feb: 2, february: 2, februar: 2, mar: 3, march: 3, märz: 3, apr: 4, april: 4, may: 5, mai: 5, jun: 6, june: 6, juni: 6,
   jul: 7, july: 7, juli: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, okt: 10, oktober: 10, nov: 11, november: 11, dec: 12, december: 12, dez: 12, dezember: 12 };
 const MON_RE = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join('|');
@@ -438,215 +220,11 @@ function extractDates(line, year) {
   while ((m = reNum.exec(line))) add(m[1], null, m[2], m[3]);
   return out;
 }
-async function srcCst(win, progress) {
-  const base = 'https://www.cst.uni-bonn.de/en/events';
-  const list = await get(base);
-  const links = [...new Set([...list.matchAll(/href="(https:\/\/www\.cst\.uni-bonn\.de\/en\/events\/[^"#?]+)"/g)].map((m) => m[1]))]
-    .filter((u) => !/archive|events-1$/.test(u));
-  const out = [];
-  let n = 0;
-  await pool(links, 2, async (url) => {
-    const lines = pageText(await get(url));
-    progress(`Seiten ${++n}/${links.length}`);
-    const head = lines.slice(1, 4).filter((l) => !/^©/.test(l));
-    const title = (/:$/.test(head[0]) && head[1] && head[1].length < 100 ? `${head[0]} ${head[1]}` : head[0] || 'CST-Veranstaltung').slice(0, 140);
-    const text = lines.join('\n');
-    const years = [...text.matchAll(/\b(20[2-3]\d)\b/g)].map((m) => +m[1]);
-    const year = years.length ? years.sort((a, b) => years.filter((v) => v === b).length - years.filter((v) => v === a).length)[0] : null;
-    const placeLine = lines.find((l) => /^(where|ort|location)\s*:/i.test(l)) ||
-      lines.find((l) => l.length < 110 && /konrad-zuse|heinrich-von-kleist|izph|impulse haus|poppelsdorfer|adenauerallee|international centre for philosophy/i.test(l)) || '';
-    const location = /online seminar|online series/i.test(text) ? 'online' : placeLine ? placeLine.replace(/^(where|ort|location)\s*:\s*/i, '').replace(/,\s*$/, '') : (/online seminar|online series|\(online\)/i.test(text) ? 'online' : '');
-    const ranges = [];
-    const seen = new Set();
-    lines.forEach((line, idx) => {
-      if (/regist|deadline|until|submission|call for|anmeld|bis zum|published|©|^when\s*:|^wann\s*:/i.test(line)) return;
-      for (const d of extractDates(line, year)) {
-        if (!d.y) continue;
-        const t = findTime(line) || findTime(lines[idx + 1] || '') || findTime(text.match(/when:[^\n]*/i)?.[0] || '');
-        const start = berlinToUtc(d.y, d.mo, d.d1, t ? t[0] : 0, t ? t[1] : 0);
-        const end = d.d2 ? berlinToUtc(d.y, d.mo, d.d2, 23, 59) : null;
-        if ((end || start + 3 * 3600000) < win.start || start > win.end) continue;
-        const key = `${d.y}-${d.mo}-${d.d1}`; if (seen.has(key)) continue; seen.add(key);
-        if (ranges.some(([a, b]) => start >= a && start <= b)) continue; // Programmpunkte innerhalb einer mehrtägigen Konferenz
-        if (end) ranges.push([start - 1, end]);
-        // Untertitel nur bei Sitzungszeilen wie "June 22: What is …" oder "19.11.2026: Vortrag …"
-        const sm = line.match(new RegExp(`^(?:[A-Za-zäöü]+,?\\s+)?(?:(?:${MON_RE})\\.?\\s+\\d{1,2}|\\d{1,2}\\.?\\s*(?:${MON_RE})|\\d{1,2}\\.\\d{1,2}\\.(?:20\\d\\d)?)(?:,?\\s+20\\d\\d)?\\s*[:–-]\\s*(.{6,140})$`, 'i'));
-        const evTitle = sm && !/^\d/.test(sm[1].trim()) ? `${title} – ${sm[1].trim()}` : title;
-        const ev = { source: 'CST Uni Bonn', title: evTitle, url, start, end, allDay: !t, noTime: !t, location, desc: 'Datum automatisch aus dem Seitentext erkannt – bitte auf der Seite prüfen.', tags: ['CST', 'Datum auto-erkannt'] };
-        ev.topics = [...new Set(['Philosophie', 'Wissenschaft', ...classify(ev, title)])];
-        out.push(ev);
-      }
-    });
-  });
-  return out;
-}
-
-
-// ---------- Quelle: Links-Grüne Liste Bonn (WordPress "The Events Calendar", REST-API) ----------
-async function srcLgl(win, progress) {
-  progress('lade');
-  const day = (ts) => { const p = berlinParts(ts); return `${p.y}-${String(p.mo).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`; };
-  const j = JSON.parse(await get(`https://linksgruen-bonn.de/wp-json/tribe/events/v1/events?per_page=50&start_date=${day(win.start)}&end_date=${day(win.end)}`));
-  return (j.events || []).map((e) => {
-    const [ds, ts] = e.start_date.split(' '), [de, te] = (e.end_date || '').split(' ');
-    const [y, mo, d] = ds.split('-').map(Number), [h, mi] = ts.split(':').map(Number);
-    const start = berlinToUtc(y, mo, d, h, mi);
-    let end = null;
-    if (de) { const [y2, mo2, d2] = de.split('-').map(Number), [h2, mi2] = te.split(':').map(Number); end = berlinToUtc(y2, mo2, d2, h2, mi2); }
-    const ev = {
-      source: 'Links-Grüne Liste', title: decodeEntities(e.title), url: e.url, start, end, allDay: !!e.all_day,
-      location: [e.venue?.venue, e.venue?.address].filter(Boolean).join(', '), desc: stripTags(e.description || '').slice(0, 600), tags: ['Hochschulgruppe'],
-    };
-    ev.topics = [...new Set([...classify(ev), 'Politik & Gesellschaft', 'Links & Alternativ'])];
-    return ev;
-  });
-}
-
-// ---------- Quelle: Theater Bonn (Schauspiel + Gesprächsformate, CultureBase event.json) ----------
-const TB = 'https://www.theater-bonn.de';
-const TB_PLACES = { Schauspielhaus: 'Schauspielhaus, Theaterplatz 5, 53177 Bonn', 'Schauspielhaus Foyer': 'Schauspielhaus (Foyer), Theaterplatz 5, 53177 Bonn', Werkstatt: 'Werkstatt, Rheingasse 1, 53113 Bonn', 'Werkstatt Foyer': 'Werkstatt (Foyer), Rheingasse 1, 53113 Bonn', Opernhaus: 'Opernhaus, Am Boeselagerhof 1, 53111 Bonn', 'Opernhaus Foyer': 'Opernhaus (Foyer), Am Boeselagerhof 1, 53111 Bonn' };
-async function srcTheaterBonn(win, progress) {
-  const day = (ts) => { const p = berlinParts(ts); return `${p.y}-${String(p.mo).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`; };
-  const startOf = (e) => { const v = String(e.EventOrderValue || ''); return berlinToUtc(+v.slice(0, 4), +v.slice(4, 6), +v.slice(6, 8), +v.slice(8, 10), +v.slice(10, 12)); };
-  const fetchList = async (status, label) => {
-    const list = [];
-    for (let p = 1; p <= 60; p++) {
-      progress(`${label} ${p}`);
-      const j = JSON.parse(await get(`${TB}/de_DE/event.json?current_page=kalender&date_from=${day(win.start)}&location=alle&category=alle&status=${status}&p=${p}`));
-      const evs = j.EventOverview || [];
-      list.push(...evs);
-      if (!evs.length || j.Pager?.IsLastPage || evs.some((e) => startOf(e) > win.end)) break;
-      await sleep(150);
-    }
-    return list;
-  };
-  const all = await fetchList('alle', 'Seite');
-  const matinees = new Set((await fetchList('einfuehrungsmatinee', 'Matinéen')).map((e) => e.IdEventDate));
-  const out = [];
-  for (const e of all) {
-    const start = startOf(e);
-    if (!start || start < win.start || start > win.end || e.IsCancled) continue;
-    const cat = e.ContentCategory || '', title = decodeEntities(e.Title || '').trim();
-    const desc = stripTags(decodeEntities(e.ShortDescription || e.Description || '')).replace(/\s+/g, ' ').trim();
-    const perf = /Quatsch|Konzert|Tanz|Musical|Portal/.test(cat) || /Kinder|Children/.test(e.FormalCategory || '') || !!e.OpusInfo && !/gespräch/i.test(e.OpusInfo);
-    const talkTitle = /gespräch|diskussion|podium|vortrag|debatte|\btalk\b|lesung|\bliest\b|wissenschaft im theater|salon|symposi|utopie\?/i.test(title);
-    const talkDesc = !perf && /moderation|moderiert|diskutier|podium|vortrag|referent|exzellenzcluster|prof\. ?dr|gesprächsreihe|im gespräch mit|debatte/i.test(desc.slice(0, 700));
-    const matinee = matinees.has(e.IdEventDate);
-    const play = /Schauspiel/.test(cat) && !(/Portal/.test(cat) && berlinParts(start).h < 14) && !/Kinder|Children/.test(e.FormalCategory || '') && !PLAY_NOISE.test(title) && !/für kinder|kinder ab/i.test(desc.slice(0, 200));
-    const ev = {
-      source: 'Theater Bonn', title: matinee ? `Einführungsmatinée: ${title}` : title, url: TB + e.Slug, start, end: null, allDay: false,
-      location: TB_PLACES[e.Location] || [e.Location, 'Theater Bonn'].filter(Boolean).join(', '),
-      desc: [e.OpusInfo, desc].filter(Boolean).join(' – ').slice(0, 600), image: e.PictureUri || '',
-      tags: [e.Status, e.IsFreeEntry ? 'Eintritt frei' : '', e.IsSoldOut ? 'ausverkauft' : ''].map((t) => (t || '').trim()).filter(Boolean),
-    };
-    ev.topics = classify(ev).filter((t) => t !== 'Konzerte & Musik');
-    if (talkTitle || talkDesc || matinee) { ev.tags.unshift(/lesung|\bliest\b/i.test(title) ? 'Lesung' : 'Gespräch'); if (!ev.topics.includes(TALK) && !/lesung|\bliest\b/i.test(title)) ev.topics.push(TALK); }
-    else if (play) ev.topics.push(PLAY);
-    else { // Oper, Konzert, Tanz, Musical, Kinderstücke usw. – alles zeigen, Thema nach Sparte
-      if (cat) ev.tags.unshift(cat.split(/[,|/]/)[0].trim());
-      if (/Kinder|Children/.test(e.FormalCategory || '')) { ev.kidsOnly = true; if (!ev.topics.includes('Familie & Kinder')) ev.topics.push('Familie & Kinder'); }
-      if (/Konzert/.test(cat)) tagMusic(ev, `${cat} ${title}`, 'Klassik');
-      if (/Quatsch/.test(cat) && !ev.topics.includes('Comedy & Kabarett')) ev.topics.push('Comedy & Kabarett');
-    }
-    if (e.IsSoldOut || /ausverkauft/i.test(e.PriceAvailability || '')) ev.soldOut = true;
-    if (!ev.topics.includes('Kultur & Literatur')) ev.topics.push('Kultur & Literatur');
-    out.push(ev);
-  }
-  return out;
-}
-
-// ---------- Quelle: Harmonie Bonn (Konzerte, ebenfalls "The Events Calendar") ----------
-async function srcHarmonie(win, progress) {
-  progress('lade');
-  const day = (ts) => { const p = berlinParts(ts); return `${p.y}-${String(p.mo).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`; };
-  const j = JSON.parse(await get(`https://www.harmonie-bonn.de/wp-json/tribe/events/v1/events?per_page=100&start_date=${day(win.start)}&end_date=${day(win.end)}`));
-  const out = [];
-  for (const e of j.events || []) {
-    const cats = (e.categories || []).map((c) => c.name);
-    const concert = cats.some((c) => /concert|konzert/i.test(c));
-    const [ds, ts] = e.start_date.split(' '), [y, mo, d] = ds.split('-').map(Number), [h, mi] = ts.split(':').map(Number);
-    const title = decodeEntities(e.title).replace(/\s*AUSVERKAUFT\s*!?/i, '').trim();
-    const ev = {
-      source: 'Harmonie Bonn', title, url: e.url, start: berlinToUtc(y, mo, d, h, mi), end: null, allDay: !!e.all_day,
-      location: [e.venue?.venue, e.venue?.address].filter(Boolean).join(', ') || 'Harmonie, Frongasse 28–30, Bonn-Endenich',
-      desc: stripTags(decodeEntities(e.excerpt || e.description || '')).slice(0, 600), image: e.image?.url || '',
-      tags: [], soldOut: /ausverkauft|sold.?out/i.test(e.title),
-    };
-    ev.topics = classify(ev); if (concert) tagMusic(ev, '', 'Pop & Rock'); else ev.topics = ev.topics.filter((t) => t !== 'Konzerte & Musik');
-    out.push(ev);
-  }
-  return out;
-}
-
-// ---------- Quelle: Die Linke.SDS – bundesweite Bildungsreihe (Zoom + lokale Gruppen) ----------
-async function srcSdsReihe(win, progress) {
-  progress('lade');
-  const lines = pageText(await get('https://www.linke-sds.org/mitmachen'));
-  const text = lines.join('\n');
-  // Reihen-Überschrift (z. B. "ABC DES MARXISMUS") als Präfix
-  const series = (text.match(/📚\s*([^📚\n]{4,60}?)\s*[–-]\s*Bildungsreihe/u) || [])[1]?.trim();
-  const prefix = series ? series.toLowerCase().replace(/(^|\s)(\p{L})/gu, (_, s, c) => s + c.toUpperCase()).replace(/^Abc\b/, 'ABC').replace(/\b(Des|Der|Und)\b/g, (w) => w.toLowerCase()) : 'SDS-Bildungsreihe';
-  const out = [];
-  for (const m of text.matchAll(/(?:^|\s)(\d{1,2})\.(\d{1,2})\.(\d{2,4}):\s*([^\n]+?)(?=\s*(?:\d️⃣|\n|$))/gu)) {
-    const [, d, mo, yRaw, rest] = m;
-    const y = +yRaw < 100 ? 2000 + +yRaw : +yRaw;
-    const start = berlinToUtc(y, +mo, +d);
-    if (start < win.start || start > win.end) continue;
-    const sp = rest.match(/^(.*?)\s*\(([^)]*)\)\s*$/);
-    const ev = {
-      source: 'Die Linke.SDS (bundesweit)', title: `${prefix}: ${(sp ? sp[1] : rest).trim()}`, url: 'https://www.linke-sds.org/mitmachen',
-      start, end: null, allDay: true, noTime: true, location: 'online (Zoom) + lokale SDS-Gruppen',
-      desc: `${sp && !/angefragt/i.test(sp[2]) ? 'Referent*in: ' + sp[2] + '. ' : ''}Vortrag live per Zoom, Diskussion idealerweise vor Ort. Ob der SDS Bonn mitmacht: sds-bonn@uni-bonn.de`,
-      tags: ['Hochschulgruppe', 'Bildungsreihe'],
-    };
-    ev.topics = [...new Set([...classify(ev), 'Politik & Gesellschaft', 'Links & Alternativ'])];
-    out.push(ev);
-  }
-  return out;
-}
-
-// ---------- Quelle: Flying High Bonn (Gancio) ----------
-async function srcFlyingHigh(win, progress) {
-  progress('lade');
-  const j = JSON.parse(await get(`https://flyinghigh-bonn.org/api/events?start=${Math.floor(win.start / 1000)}&end=${Math.floor(win.end / 1000)}&show_recurrent=true`));
-  return j.map((e) => {
-    const ev = {
-      source: 'Flying High', title: decodeEntities(e.title).trim(), url: `https://flyinghigh-bonn.org/event/${e.slug || e.id}`,
-      start: e.start_datetime * 1000, end: e.end_datetime ? e.end_datetime * 1000 : null, allDay: false,
-      location: [e.place?.name, (e.place?.address || '').split(',').slice(0, 2).join(',').trim()].filter((x, i, arr) => x && (i === 0 || !arr[0].includes(x))).join(', '), desc: '', tags: (e.tags || []).filter((t) => !/kalender/i.test(t)).slice(0, 5),
-      image: e.media?.[0]?.url ? `https://flyinghigh-bonn.org/media/thumb/${e.media[0].url}` : '',
-    };
-    ev.topics = classify(ev);
-    if (!ev.topics.includes('Links & Alternativ')) ev.topics.push('Links & Alternativ');
-    if (/konzert|concert|live|\bchor|band/i.test(ev.tags.join(' ')) || (ev.topics.includes('Konzerte & Musik') && !MUSIC_NOISE.test(ev.title))) tagMusic(ev, '', 'Pop & Rock');
-    else ev.topics = ev.topics.filter((t) => t !== 'Konzerte & Musik');
-    return ev;
-  });
-}
-
-// ---------- Quelle: regelmäßige Termine aus config.json ----------
-function srcRecurring(win) {
-  const out = [];
-  for (const r of config.recurring || []) {
-    const [h, mi] = (r.time || '0:00').split(':').map(Number);
-    for (let t = berlinMidnight(win.start); t < win.end; t += DAY) {
-      const p = berlinParts(t + 3 * 3600000);
-      if (p.wd !== r.weekday) continue;
-      if (r.rule === 'monthly-nth' && Math.ceil(p.d / 7) !== r.nth) continue;
-      const start = berlinToUtc(p.y, p.mo, p.d, h, mi);
-      if (start < win.start - 3 * 3600000) continue;
-      const ev = { source: r.source || 'Regelmäßig', title: r.title, url: r.url, start, end: null, allDay: false, location: r.location || '', desc: r.note || '', tags: [...(r.tags || []), 'regelmäßig'] };
-      ev.topics = [...new Set([...classify(ev), ...(r.tags || []).filter((t) => TOPICS[t])])];
-      out.push(ev);
-    }
-  }
-  return out;
-}
 
 // ---------- Telegram (öffentliche Kanäle über t.me/s/) ----------
 async function srcTelegram(win, progress) {
   const posts = [];
-  for (const ch of config.telegramChannels || []) {
+  for (const ch of kanaele) {
     progress(ch.name);
     const h = await get(`https://t.me/s/${ch.name}`);
     for (const blk of h.split('class="tgme_widget_message_wrap').slice(1)) {
@@ -658,7 +236,7 @@ async function srcTelegram(win, progress) {
       if (!post || (!text && !photo)) continue;
       const ts = Date.parse(dt);
       if (Date.now() - ts > 30 * DAY) continue;
-      posts.push({ channelName: ch.name, channel: ch.label || ch.name, url: `https://t.me/${post}`, ts, text: text.slice(0, 1500), image: photo });
+      posts.push({ channelName: ch.name, channel: ch.anzeige || ch.name, url: `https://t.me/${post}`, ts, text: text.slice(0, 1500), image: photo });
     }
   }
   return posts.sort((a, b) => b.ts - a.ts);
@@ -682,8 +260,11 @@ function collapse(list) {
 
 // ---------- Termine aus Telegram-Posts erkennen ----------
 const stripEmoji = (t) => t.replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{200D}\u{20E3}]/gu, '').replace(/\s+/g, ' ').trim();
+const STADT_RE = reEsc(config.stadt || '');
+const PIN_RE = new RegExp(`📌\\s*([^🗺🔗👉#\\n]+?)(?=\\s+(?:[\\w.-]+\\.(?:de|org|com|net)\\b|${STADT_RE}\\.jetzt)|\\s*[🗺🔗👉#\\n]|$)`, 'u');
+const ADDR_RE = new RegExp(`\\(([^()]*\\d{5}\\s*${STADT_RE})\\)`);
 function telegramEvents(posts, win) {
-  const chCfg = Object.fromEntries((config.telegramChannels || []).map((c) => [c.name, c]));
+  const chCfg = Object.fromEntries(kanaele.map((c) => [c.name, c]));
   const out = [];
   for (const post of posts || []) {
     const ch = chCfg[post.channelName] || {};
@@ -731,18 +312,18 @@ function telegramEvents(posts, win) {
         found.push({ start: mkDate(d, mo, y, h, mi), end: endTs, noTime: h === null, title });
       }
     }
-    const pin = post.text.match(/📌\s*([^🗺🔗👉#\n]+?)(?=\s+(?:[\w.-]+\.(?:de|org|com|net)\b|Bonn\.jetzt)|\s*[🗺🔗👉#\n]|$)/u);
-    const addr = post.text.match(/\(([^()]*\d{5}\s*Bonn)\)/);
+    const pin = post.text.match(PIN_RE);
+    const addr = post.text.match(ADDR_RE);
     for (const f of found) {
       const title = stripEmoji(f.title).replace(/\s*https?:\/\/\S+/g, '').slice(0, 150);
       if (!title || title.length < 3) continue;
       if ((f.end || f.start + 3 * 3600000) < win.start || f.start > win.end || f.start < post.ts - DAY) continue;
       const ev = {
         source: `Telegram · ${post.channel}`, title, url: post.url, start: f.start, end: f.end || null, allDay: !!f.noTime, noTime: !!f.noTime,
-        location: (pin ? stripEmoji(pin[1]) : addr ? addr[1] : ch.defaultLocation || ''), desc: f.multi ? '' : post.text.slice(0, 600), tags: ['Telegram', 'Datum auto-erkannt'], fromTelegram: true,
+        location: (pin ? stripEmoji(pin[1]) : addr ? addr[1] : ch.ort || ''), desc: f.multi ? '' : post.text.slice(0, 600), tags: ['Telegram', 'Datum auto-erkannt'], fromTelegram: true,
       };
       ev.topics = classify(ev);
-      if (ch.left && !ev.topics.includes('Links & Alternativ')) ev.topics.push('Links & Alternativ');
+      for (const t of ch.themen || []) if (!ev.topics.includes(t)) ev.topics.push(t);
       if (/konzert|concert|live.?musik|\bchor\b/i.test(title) && !MUSIC_NOISE.test(title)) tagMusic(ev, '', 'Pop & Rock');
       else ev.topics = ev.topics.filter((t) => t !== 'Konzerte & Musik');
       out.push(ev);
@@ -752,15 +333,34 @@ function telegramEvents(posts, win) {
 }
 
 // ---------- Aktualisierung ----------
-const SOURCES = [
-  ['Theater Bonn', srcTheaterBonn], ['Stadt Bonn', srcBonnDe], ['Uni Bonn', srcUniBonn],
-  ['Philosophie Uni Bonn', (w, p) => srcPloneList(w, p, { url: 'https://www.philosophie.uni-bonn.de/startseite-kollektion-veranstaltungen', source: 'Philosophie Uni Bonn', topics: ['Philosophie', 'Wissenschaft'], tags: ['Vortrag'] })],
-  ['Ethik Uni Bonn', (w, p) => srcPloneList(w, p, { url: 'https://www.etf.uni-bonn.de/de/fakultaet/systematische-theologie/systematische-theologie-und-ethik/veranstaltungen/veranstaltungen', source: 'Sozialethik Uni Bonn', topics: ['Philosophie', 'Wissenschaft'], tags: ['Ethik'] })],
-  ['IMPULSE Uni Bonn', srcImpulse],
-  ['CST Uni Bonn', srcCst],
-  ['Links-Grüne Liste', srcLgl], ['SDS-Bildungsreihe', srcSdsReihe],
-  ['Flying High', srcFlyingHigh], ['Harmonie Bonn', srcHarmonie], ['Datenburg', async (w) => srcRecurring(w)],
-];
+const icsCache = env.load('ics-cache', {});
+const ISTHEMA = (t) => !!TOPICS[t] || [TALK, PLAY, GAMES, 'Links & Alternativ'].includes(t);
+// Gemeinsamer Abschluss der allgemeinen Adapter: Themen und Musikrichtung bestimmen
+function einordnen(ev, q) {
+  ev.topics = [...new Set([...classify(ev), ...(q.themen || [])])];
+  if (ev.topics.includes('Konzerte & Musik') && !MUSIC_NOISE.test(ev.title)) tagMusic(ev);
+  else ev.topics = ev.topics.filter((t) => t !== 'Konzerte & Musik');
+  return ev;
+}
+const helfer = {
+  env, icsCache, DAY, sleep, get, pool, decodeEntities, stripTags, pick, berlinParts, berlinToUtc, berlinMidnight, fmtDE,
+  parseRss, parseIcs, icsDate, MONTHS, MON_RE, pageText, findTime, extractDates,
+  TOPICS, TALK, PLAY, PLAY_NOISE, MUSIC_NOISE, NOISE, kidsAge, classify, tagMusic, einordnen, ISTHEMA,
+};
+// Quellen aus der Stadt-Datei; env.quelle(q, helfer) liefert den passenden Adapter (siehe sammler/adapter/)
+// Ein fehlerhafter Adapter betrifft nur seine eigene Quelle; fehlende Angaben werden ergänzt.
+const speicherAlle = env.load('speicher', {});
+const SOURCES = quellen.filter((q) => q.typ !== 'telegram').map((q) => [q.name, async (win, progress, live) => {
+  const speicher = Object.hasOwn(speicherAlle, q.name) ? speicherAlle[q.name] : (speicherAlle[q.name] = {});
+  const list = await env.quelle(q, { ...helfer, speicher, adapter: (typ) => env.adapter(typ, { ...helfer, speicher }) })(win, progress, q, live);
+  if (!Array.isArray(list)) throw new Error('Quelle liefert keine Terminliste');
+  for (const ev of list) {
+    ev.source ??= q.anzeige || q.name; ev.title = String(ev.title ?? '').slice(0, 300); ev.location = String(ev.location ?? ''); ev.desc = String(ev.desc ?? '');
+    ev.end ??= null; ev.allDay = !!ev.allDay; ev.tags = (ev.tags || []).map(String);
+    if (!ev.topics) einordnen(ev, q);
+  }
+  return list;
+}]);
 const state = { running: false, progress: {}, errors: {}, startedAt: null, previewV: 0 };
 let preview = null; // Zwischenstand während einer Aktualisierung (nicht in state, damit /api/status klein bleibt)
 const TIMEOUT = Symbol('timeout');
@@ -786,6 +386,8 @@ function build(input, prev, win, now) {
   // Ausverkauftes vorab aus allen Quellen sammeln, damit auch Kopien in anderen Quellen verschwinden
   const soldKeys = new Set(names.flatMap((n) => (results[n] || []).filter(isSold).map(evKey)));
   for (const name of names) for (const ev of results[name] || []) {
+    // Quellen sind fremde Eingaben: nur echte Weblinks und gültige Zeiten übernehmen
+    if (!/^https?:\/\/[^\s<>"]+$/i.test(ev.url || '') || !Number.isFinite(ev.start) || !ev.title) continue;
     ev.sourceKey = name;
     if (ev.topics.includes('Konzerte & Musik')) {
       const concertTitle = /konzert|concert/i.test(ev.title) && !MUSIC_NOISE.test(ev.title);
@@ -826,7 +428,7 @@ async function refresh() {
   aborted = false; preview = null;
   const prev = env.load('events', { events: [], posts: [] });
   const now = Date.now();
-  const win = { start: berlinMidnight(now), end: berlinMidnight(now) + (config.daysAhead || 21) * DAY };
+  const win = { start: berlinMidnight(now), end: berlinMidnight(now) + (config.tage_voraus || 21) * DAY };
   const results = {}, live = {};
   // ältere Termine einer Quelle ergänzen, die (noch) nicht neu geladen wurden
   const withOld = (name, list) => {
@@ -895,6 +497,7 @@ async function refresh() {
   if (favChanged) env.save('favorites', favs);
   const data = { updated: Date.now(), window: win, events, posts, errors: state.errors };
   env.save('events', data);
+  env.save('speicher', speicherAlle);
   env.save('ics-cache', icsCache); // auch nach Zeitlimit sichern, sonst beginnt der nächste Lauf von vorn
   preview = null;
   state.running = false;

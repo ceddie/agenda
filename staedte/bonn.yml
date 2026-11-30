@@ -1,0 +1,108 @@
+# Quellen für Bonn – Format: schema/stadt.schema.json, geprüft mit „npm run pruefen“
+stadt: Bonn
+kennung: bonn
+zeitzone: Europe/Berlin
+tage_voraus: 21
+
+# Konzerte an diesen Orten ohne erkennbare Musikrichtung gelten als Pop & Rock
+musik_clubs: [RPZ Bonn, Kult41, Kult 41, Pawlow, BLA, Alte VHS, Harmonie, Bikini Beach, Carpe Noctem, Session Bonn, N8Lounge]
+
+quellen:
+  - name: Theater Bonn
+    typ: spezial
+    modul: bonn/theater
+    url: https://www.theater-bonn.de
+
+  - name: Stadt Bonn
+    typ: spezial
+    modul: bonn/stadt-kalender
+    url: https://www.bonn.de/bonn-erleben/ausgehen-und-erleben/veranstaltungskalender.php
+    optionen:
+      volltextsuche: [Vortrag, Lesung, Diskussion, Philosophie, Demokratie, Digital, Gesellschaft, Podium, Spieleabend, Brettspiel, Spieletreff]
+
+  - name: Uni Bonn
+    typ: spezial
+    modul: bonn/uni
+    url: https://www.uni-bonn.de/de/veranstaltungen
+
+  - name: Philosophie Uni Bonn
+    typ: plone
+    url: https://www.philosophie.uni-bonn.de/startseite-kollektion-veranstaltungen
+    themen: [Philosophie, Wissenschaft]
+    tags: [Vortrag]
+
+  - name: Ethik Uni Bonn
+    anzeige: Sozialethik Uni Bonn
+    typ: plone
+    url: https://www.etf.uni-bonn.de/de/fakultaet/systematische-theologie/systematische-theologie-und-ethik/veranstaltungen/veranstaltungen
+    themen: [Philosophie, Wissenschaft]
+    tags: [Ethik]
+
+  - name: IMPULSE Uni Bonn
+    typ: spezial
+    modul: bonn/impulse
+    url: https://www.impulse.uni-bonn.de/events
+
+  - name: CST Uni Bonn
+    typ: spezial
+    modul: bonn/cst
+    url: https://www.cst.uni-bonn.de/en/events
+
+  - name: Links-Grüne Liste
+    typ: wordpress-tribe
+    url: https://linksgruen-bonn.de
+    themen: [Politik & Gesellschaft, Links & Alternativ]
+    tags: [Hochschulgruppe]
+
+  - name: SDS-Bildungsreihe
+    anzeige: Die Linke.SDS (bundesweit)
+    typ: spezial
+    modul: gemeinsam/linke-sds
+    url: https://www.linke-sds.org/mitmachen
+    optionen:
+      hinweis: "Ob der SDS Bonn mitmacht: sds-bonn@uni-bonn.de"
+
+  - name: Flying High
+    typ: gancio
+    url: https://flyinghigh-bonn.org
+    themen: [Links & Alternativ]
+    musikrichtung: Pop & Rock
+
+  - name: Harmonie Bonn
+    typ: wordpress-tribe
+    url: https://www.harmonie-bonn.de
+    pro_seite: 100
+    beschreibung: auszug
+    ende: false
+    ort: Harmonie, Frongasse 28–30, Bonn-Endenich
+    konzert_kategorien: [concert, konzert]
+    musikrichtung: Pop & Rock
+
+  - name: Datenburg
+    typ: wiederkehrend
+    url: https://datenburg.org
+    termine:
+      - titel: Offener Burgabend – Datenburg (Hackspace / Chaostreff Bonn)
+        regel: woechentlich
+        wochentag: Dienstag
+        zeit: "18:00"
+        ort: Datenburg, Bornheimer Straße 25, Bonn-Altstadt
+        tags: [Technik & Gesellschaft, Offenes Treffen]
+        hinweis: Regelmäßiger Termin laut datenburg.org – Öffnungsstatus vorher auf der Website prüfen.
+      - titel: Digital Independence Day – Datenburg & Brotfabrik
+        regel: monatlich
+        nummer: 1
+        wochentag: Sonntag
+        zeit: "14:00"
+        ort: Brotfabrik, Kreuzstraße 16, Bonn-Beuel
+        tags: [Technik & Gesellschaft, Workshop]
+        hinweis: Jeden ersten Sonntag im Monat (laut datenburg.org).
+
+  - name: Telegram
+    typ: telegram
+    kanaele:
+      - { name: flying_high, anzeige: Flying High – Demokanal & Subkultur Bonn, themen: [Links & Alternativ] }
+      - { name: alte_VHS_Bonn, anzeige: Alte VHS Bonn, themen: [Links & Alternativ], ort: "Alte VHS, Engeltalstraße 4, Bonn" }
+      - { name: bonngegenrechts, anzeige: Bonner Bündnis gegen Rechts, themen: [Links & Alternativ] }
+      - { name: linkeszentrumbonn, anzeige: Linkes Zentrum Bonn, themen: [Links & Alternativ], ort: "Linkes Zentrum, Vorgebirgsstraße 37, Bonn" }
+      - { name: bonnjetzt, anzeige: Bonn.jetzt (Veranstaltungen) }
