@@ -1,63 +1,24 @@
-name: Termine sammeln und veröffentlichen
-
+name: Weiterleitung veröffentlichen
 on:
-  schedule:
-    - cron: '23 */6 * * *'   # alle 6 Stunden (UTC)
-  workflow_dispatch:
   push:
     branches: [main]
-
 permissions:
   contents: read
   pages: write
   id-token: write
-
 concurrency:
   group: pages
-  cancel-in-progress: false
-
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-      # Sammel-Stand vom letzten Lauf (Erstsichtung für „Neu“, bonn.de-Cache) – kein Commit nötig
-      - id: stand
-        uses: actions/cache/restore@v4
-        with:
-          path: data
-          key: daten-${{ github.run_id }}
-          restore-keys: daten-
-      # Bei einem Push wird mit dem letzten Stand sofort veröffentlicht; gesammelt wird nach Zeitplan oder von Hand
-      - name: Termine sammeln
-        id: sammeln
-        if: github.event_name != 'push' || steps.stand.outputs.cache-matched-key == ''
-        run: node server.js --refresh-only
-        env:
-          REFRESH_TIMEOUT_SEC: '1200'   # bonn.de wird bewusst langsam abgefragt
-      - uses: actions/cache/save@v4
-        if: always() && steps.sammeln.outcome != 'skipped'
-        with:
-          path: data
-          key: daten-${{ github.run_id }}
-      - name: Seite bauen
-        run: sh build-site.sh
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-
   deploy:
-    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4
