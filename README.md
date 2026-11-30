@@ -1,177 +1,73 @@
-# Bonner Agenda
+# Agenda – lokale Termine als Web-App
 
-Lokale WebApp für **politische, philosophische, wissenschaftliche und sozio-kulturelle Termine in Bonn** –
-von Vorträgen an der Uni über Lesungen und Podien bis zu Demos, Hackspace-Abenden und linker Subkultur.
+**Bonn:** https://ceddie.github.io/agenda/bonn/
 
-Zwei Betriebsarten, dieselbe Logik (`core.js`):
+Die Agenda sammelt Vorträge, Lesungen, Diskussionen, Konzerte, Theater und offene Treffen aus vielen
+lokalen Quellen – Stadt, Uni, Kulturorte und Initiativen – und zeigt sie übersichtlich auf einer Seite.
+Du legst fest, was dich interessiert; gemerkt wird das nur auf deinem Gerät.
 
-- **Android-App** (`BonnerAgenda.apk`, ca. 50 KB): eigenständig, **ohne Termux**. Die App ruft die Quellen
-  selbst ab, speichert alles lokal und erinnert per Android-Benachrichtigung.
-- **Termux + Browser**: ein kleiner Node.js-Server (ohne zusätzliche Pakete) unter `http://127.0.0.1:8787/`.
+🔒 **Datenschutz:** Interessen, Stichwörter und Favoriten werden ausschließlich lokal im Browser
+gespeichert. Es gibt kein Konto, keinen eigenen Server und kein Tracking – die Seite lädt nur die
+öffentliche Terminliste.
 
-Es gibt kein Konto, keine Cloud und kein Tracking.
+💚 **Spenden:** Gefällt dir die Agenda? Dann unterstütze die [Datenburg e.V.](https://datenburg.org/) –
+Bonner Hackspace und Chaostreff, gemeinnützig – mit einer
+[Spende über Betterplace](https://www.betterplace.org/de/projects/157862).
 
 ## Funktionen
 
 - Termine der nächsten 3 Wochen aus über zehn Quellen, Dubletten werden zusammengeführt
-- 🎵 **Konzerte** (Klassik, Kirchenmusik, Chor, Pop & Rock, Jazz & Blues, Folk & Weltmusik): Thema „🎵 Konzerte & Musik“ mit Unterfiltern nach Richtung
-- 🎤 **Vorträge & Diskussionen**: Vorträge, Podien, Gesprächsformate aus allen Quellen (eigenes Thema)
-- 🎭 **Schauspiel**: Theater Bonn (Schauspielhaus, Werkstatt) + Sprechtheater aus bonn.de (ohne Oper/Musical/Kinderstücke/Comedy)
-- 🎲 **Spiele**: Brett-, Karten-, Rollenspiel-Treffs und Spieleabende
-- Filter nach Themen, Suche, Filter „Neu“ (seit < 24 h entdeckt, grün markiert)
-- ⭐ Favoriten mit **Erinnerungen** als Android-Benachrichtigung (1 Tag und 2 Stunden vorher)
-- 📅 **In Kalender**: öffnet den Android-Kalender mit vorausgefülltem Termin (Fallback: `.ics`-Datei)
-- Teilen von Terminen, offline nutzbar (PWA mit Service Worker)
+- Themen mit 👍 / – / 🚫 bewerten, Stichwörter immer zeigen oder ausblenden, Orte und Quellen ausblenden
+- „Für mich“ und „Alle“, Suche, Filter „Neu“ (seit < 24 h entdeckt)
+- ⭐ Favoriten, 📅 „In Kalender“ (`.ics`-Datei mit Erinnerung am Vortag), Teilen
+- Offline nutzbar (PWA mit Service Worker), auf dem Handy zum Homescreen hinzufügbar
 
-## Quellen
+## So funktioniert es
+
+Eine Webseite darf fremde Seiten nicht direkt abrufen (CORS). Deshalb sammelt ein
+[GitHub-Actions-Workflow](.github/workflows/pages.yml) alle 6 Stunden die Termine
+(`node server.js --refresh-only`), baut die Seite (`build-site.sh`) und veröffentlicht sie auf
+GitHub Pages. Der Browser lädt nur die fertige `events.json`.
+
+Pläne für weitere Städte und das Format der Quellen-Dateien: [ARCHITEKTUR.md](ARCHITEKTUR.md).
+
+## Quellen (Bonn)
 
 | Quelle | Abruf |
 |---|---|
-| Veranstaltungskalender der Stadt Bonn (bonn.de) – inkl. Konzerte (Klassik, Kirchen, Chöre) | RSS je Tag + iCal je Termin, Ort von der Terminseite; Cache in `data/ics-cache.json` |
+| Veranstaltungskalender der Stadt Bonn (bonn.de) | RSS je Tag + iCal je Termin |
 | Uni Bonn – Veranstaltungen | HTML-Liste |
 | Institut für Philosophie, Uni Bonn | Plone-Liste |
 | Systematische Theologie & Ethik (Sozialethik), Uni Bonn | Plone-Liste |
 | IMPULSE, Uni Bonn | HTML |
 | CST Uni Bonn | HTML, Datumsangaben aus Fließtext |
-| Flying High Bonn (linke Subkultur & Politik) | Gancio-API |
-| Harmonie Bonn (Konzerte: Pop, Rock, Jazz, Folk) | WordPress/Tribe-REST-API, nur Kategorie „Concert“ |
-| Theater Bonn (Schauspiel, Godesberger Gespräche, Wissenschaft im Theater, Einführungsmatinéen …) | CultureBase-JSON `theater-bonn.de/de_DE/event.json` (Datum aus `EventOrderValue`), Matinéen über `status=einfuehrungsmatinee` |
+| Flying High Bonn | Gancio-API |
+| Harmonie Bonn (Konzerte) | WordPress/Tribe-REST-API |
+| Theater Bonn | CultureBase-JSON |
 | Links-Grüne Liste | WordPress/Tribe-REST-API |
 | SDS – bundesweite Bildungsreihe | linke-sds.org/mitmachen |
 | Datenburg (Hackspace) | feste Termine aus `config.json` |
-| Telegram-Kanäle (Flying High, Alte VHS, Bündnis gegen Rechts, Linkes Zentrum, Bonn.jetzt) | öffentliche Vorschau `t.me/s/<kanal>`, Termine werden aus den Beiträgen erkannt |
+| Telegram-Kanäle (Flying High, Alte VHS, Bündnis gegen Rechts, Linkes Zentrum, Bonn.jetzt) | öffentliche Vorschau `t.me/s/<kanal>` |
 
-Hinweis: bonn.de drosselt schnelle Abrufe. Die Aktualisierung arbeitet deshalb absichtlich langsam und
-nimmt bei Ausfällen die zwischengespeicherten Termine.
+Übernommen werden nur Titel, Zeit, Ort, Link und ein Auszug – für Details führt jeder Termin zur Quelle.
 
-## Installation
+## Lokal entwickeln
 
-### 1. Termux vorbereiten
-
-Termux **aus F-Droid** installieren (die Play-Store-Version ist veraltet), dazu am besten auch
-**Termux:API** (für Erinnerungen) und optional **Termux:Widget** (für einen Startknopf auf dem Homescreen).
-
-In Termux:
+Node.js ab Version 20, keine weiteren Pakete:
 
 ```sh
-pkg install nodejs curl termux-api
+PORT=8790 node server.js                  # Server mit Live-Abruf unter http://127.0.0.1:8790/
+node server.js --refresh-only             # nur Termine sammeln (nach data/)
+node server.js --test-source "Uni Bonn"   # einzelne Quelle testen
+sh build-site.sh                          # statische Seite nach _site/ bauen (wie auf GitHub Pages)
 ```
-
-### 2. Projekt entpacken
-
-Das Archiv **direkt in den Termux-Home-Ordner** entpacken – die Pfade sind fest auf
-`/data/data/com.termux/files/home/bonn-events` eingestellt:
-
-```sh
-cd ~
-tar xzf bonner-agenda.tar.gz
-chmod +x bonn-events/*.sh
-```
-
-### 3. Starten – eine von drei Varianten
-
-**a) Android-App (empfohlen, braucht kein Termux)**
-
-`BonnerAgenda.apk` installieren und öffnen, Benachrichtigungen erlauben – fertig. Die Schritte 1–2 oben
-und alles zu Termux sind dafür nicht nötig.
-
-Die Oberfläche und `core.js` liegen in der APK; die Seite wird von `file://` geladen, wo das WebView
-fremde Seiten ohne CORS-Sperre abrufen darf. Eine kleine Java-Brücke (`AgendaBridge`) übernimmt
-Speichern (App-Ordner), Kalender, Teilen und Erinnerungen (AlarmManager, auch nach Neustart).
-Läuft beim ersten Start noch der alte Termux-Server, übernimmt die App dessen Favoriten und Termine.
-
-**b) Homescreen-Knopf mit Termux:Widget** (öffnet die Seite in Firefox bzw. im Standardbrowser)
-
-```sh
-mkdir -p ~/.shortcuts
-printf '#!/data/data/com.termux/files/usr/bin/sh\nexec "$HOME/bonn-events/start.sh"\n' > ~/.shortcuts/Bonner-Agenda
-chmod +x ~/.shortcuts/Bonner-Agenda
-```
-
-Dann das Termux:Widget auf den Homescreen ziehen. Damit Termux den Browser nach vorne holen darf,
-in den Android-Einstellungen für Termux **„Über anderen Apps einblenden“** erlauben.
-
-**c) Von Hand**
-
-```sh
-~/bonn-events/start.sh        # startet den Server (falls nötig) und öffnet den Browser
-```
-
-### 4. Erste Termine laden
-
-Nach der Installation ist die Liste leer: in der App oben auf **↻ (Aktualisieren)** tippen. Der erste
-Durchlauf dauert einige Minuten, weil bonn.de langsam abgefragt wird; spätere Durchläufe gehen dank
-Cache schneller.
-
-### 5. Erinnerungen einrichten (optional)
-
-```sh
-sh ~/bonn-events/setup-reminders.sh
-```
-
-Dadurch wird ein Termux-Job eingerichtet, der alle 15 Minuten die Favoriten prüft – auch wenn
-der Server nicht läuft und nach einem Neustart des Handys. Zur Bestätigung erscheint eine Test-Benachrichtigung.
-
-## Anpassen (`config.json`)
-
-- `port`: Port des Servers (Standard 8787; die Android-App erwartet 8787)
-- `daysAhead`: wie viele Tage im Voraus gesucht wird
-- `bonnDeFulltext`: Suchbegriffe für den bonn.de-Kalender
-- `telegramChannels`: öffentliche Telegram-Kanäle, z. B.
-  `{ "name": "kanalname", "label": "Anzeigename", "left": true, "defaultLocation": "Ort, Bonn" }`
-- `recurring`: feste wiederkehrende Termine (`"rule": "weekly"` mit `weekday` 0 = Sonntag … 6 = Samstag,
-  oder `"rule": "monthly-nth"` mit `nth` für „n-ter Wochentag im Monat“)
-
-Nach Änderungen den Server neu starten (siehe unten).
-
-## Bedienung im Terminal
-
-```sh
-pgrep -f "^node .*server.js" | xargs kill      # Server stoppen
-node ~/bonn-events/server.js --refresh-only     # Termine ohne Server aktualisieren
-node ~/bonn-events/server.js --test-source "Uni Bonn"   # einzelne Quelle testen
-tail -f ~/bonn-events/data/server.log           # Log ansehen
-```
-
-## Dateien
 
 | Pfad | Inhalt |
 |---|---|
-| `core.js` | gesamte Logik: Quellen, Erkennung, Klassifikation, Favoriten, Erinnerungsplan (Node und WebView) |
-| `server.js` | Node-Hülle für Termux: HTTP-Server, Kalender/Teilen/Erinnerungen über Termux:API |
+| `core.js` | Quellen, Erkennung, Klassifikation, Favoriten (läuft in Node und im Browser) |
+| `server.js` | Sammeln per Kommandozeile und lokaler Entwicklungsserver |
 | `config.json` | Einstellungen, Telegram-Kanäle, feste Termine |
 | `public/` | Web-Oberfläche (HTML/CSS/JS, Service Worker, Icons) |
-| `start.sh` | Server starten + Browser öffnen (für Widget/Terminal) |
-| `serve.sh` | nur Server starten, ohne Browser |
-| `remind.sh`, `setup-reminders.sh` | Erinnerungen per `termux-job-scheduler` |
-| `data/` | wird automatisch angelegt: Termine, Cache, Favoriten, Log – privat, nicht weitergeben |
-| `android/` | Quellcode der Android-App (WebView + Java-Brücke, ohne Bibliotheken) |
-| `BonnerAgenda.apk` | fertig gebaute Android-App |
-
-## Android-App selbst bauen (optional)
-
-Die App wird ohne Gradle direkt in Termux gebaut:
-
-```sh
-pkg install openjdk-21 aapt2 d8 apksigner zipalign zip
-```
-
-Zusätzlich wird eine `android.jar` (Android-SDK-Plattform, z. B. API 28) benötigt, die nicht im Archiv
-enthalten ist. Dann:
-
-```sh
-cd ~/bonn-events/android
-ANDROID_JAR=/pfad/zu/android.jar sh build-apk.sh
-```
-
-Das Skript kopiert `public/`, `core.js` und `config.json` als Assets in die APK und signiert nur mit
-v2 (reicht ab Android 7). Beim ersten Bauen wird ein eigener Signierschlüssel unter `~/.bonner-agenda.keystore` angelegt –
-aufbewahren, sonst lassen sich spätere Versionen nicht über die alte installieren.
-
-## Fehlerbehebung
-
-- **App: keine Erinnerungen**: in den Android-Einstellungen Benachrichtigungen für „Bonner Agenda“ erlauben.
-- **Termux: keine Erinnerungen**: Termux:API-App installiert? `pkg install termux-api`, dann `setup-reminders.sh` erneut ausführen.
-- **Server verschwindet nach einiger Zeit**: In den Android-Akku-Einstellungen für Termux
-  „Nicht optimieren“ / „Uneingeschränkt“ wählen.
-- **Eine Quelle meldet Fehler**: Webseiten ändern sich gelegentlich – mit `--test-source "<Name>"` prüfen.
+| `site-index.html` | Städte-Übersicht unter `/agenda/` |
+| `build-site.sh` | baut `_site/` für GitHub Pages |
+| `android/`, `start.sh`, `serve.sh`, `remind.sh`, `setup-reminders.sh` | frühere Android-/Termux-Variante, wird nicht mehr weiterentwickelt |

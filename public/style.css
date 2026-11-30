@@ -250,3 +250,10 @@ body.sheet-open { overflow: hidden; }
   background: var(--yes-soft); border: 1px solid var(--yes); color: var(--ink); }
 .foot-local { margin: 0 auto 10px; max-width: 520px; line-height: 1.5; }
 .static .ics { display: none; } /* „In Kalender“ erzeugt die .ics-Datei selbst */
+
+/* Projektbeschreibung und Spendenhinweis im Fußbereich */
+.about { max-width: 560px; margin: 0 auto 22px; text-align: left; font-size: .85rem; line-height: 1.55; color: var(--ink); }
+.about h2 { margin: 0 0 6px; font-size: 1rem; font-family: Georgia, "Noto Serif", serif; }
+.about p { margin: 0 0 10px; }
+.about a { color: var(--accent); }
+.donate { padding: 10px 12px; border-radius: 10px; background: var(--yes-soft); border: 1px solid var(--yes); }

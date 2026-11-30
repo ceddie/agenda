@@ -20,6 +20,11 @@
     .city:hover { border-color: var(--accent); }
     .city span { color: var(--accent); }
     .note { margin-top: 28px; font-size: .85rem; }
+    a { color: var(--accent); }
+    .about { margin-top: 32px; font-size: .92rem; }
+    .donate { padding: 12px 14px; border-radius: 12px; border: 1px solid #2e7d32; background: #e3f1e4; color: var(--ink); font-size: .92rem; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .donate { background: #1b2e1f; border-color: #66bb6a; } }
+    :root[data-theme="dark"] .donate { background: #1b2e1f; border-color: #66bb6a; }
   </style>
 </head>
 <body>
@@ -27,6 +32,8 @@
     <h1>Agenda</h1>
     <p>Vorträge, Lesungen, Konzerte, Theater und mehr – gesammelt aus lokalen Quellen.</p>
     <a class="city" href="bonn/">Bonn <span>→</span></a>
+    <p class="about">Die Agenda sammelt Vorträge, Lesungen, Diskussionen, Konzerte, Theater und offene Treffen aus vielen lokalen Quellen – Stadt, Uni, Kulturorte und Initiativen – und zeigt sie übersichtlich auf einer Seite. Du legst fest, was dich interessiert; gemerkt wird das nur auf deinem Gerät. Ein freies Projekt, der Quellcode liegt auf GitHub – weitere Städte können über eine Quellen-Datei dazukommen. <a href="https://github.com/ceddie/agenda">Quellcode auf GitHub</a></p>
+    <p class="donate">💚 Gefällt dir die Agenda? Dann unterstütze die <a href="https://datenburg.org/" target="_blank" rel="noopener">Datenburg e.V.</a> – Bonner Hackspace und Chaostreff, gemeinnützig – mit einer <a href="https://www.betterplace.org/de/projects/157862" target="_blank" rel="noopener">Spende über Betterplace</a>.</p>
     <p class="note">🔒 Deine Interessen und Favoriten werden nur lokal in deinem Browser gespeichert – kein Konto, keine Übertragung, kein Tracking.</p>
   </main>
 </body>
